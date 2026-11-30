@@ -908,7 +908,8 @@ function burdenChip(it, short=true){
     chip=`<span class="bd bd-joint" title="당사 ${won(our)}원 / 시공사 ${won(it.sh)}원"><span>당사 ${p}%</span><span>시공사 ${100-p}%</span></span>`; }
   /* 조정 사유는 목록에 늘 띄우지 않고 부담 표시에 마우스를 올리면 보임 (2026-10-30) · 기타는 메모(adjNote)까지 */
   const sub = basis==='조정' ? '' : `<span class="bsub">보증 ${SITES[it.site].ct?yr+'년차':''}</span>`;
-  const tip = basis==='조정' ? `조정 · ${why||''}${why==='기타'&&it.adjNote?' — '+it.adjNote:''}` : why;
+  let tip = basis==='조정' ? `조정 · ${why||''}${why==='기타'&&it.adjNote?' — '+it.adjNote:''}` : why;
+  if(t==='당사 대납') tip = [tip, `대납 사유 ${subWhyOf(it)||'미입력'}`].filter(Boolean).join(' · ');
   if(tip) chip = chip.includes(' title="') ? chip.replace(' title="', ` style="cursor:help" title="${esc(tip)} · `)   /* 공동 부담은 비율 안내 앞에 붙임 */
     : chip.replace('<span class="bd ', `<span title="${esc(tip)}" style="cursor:help" class="bd `);
   const none = it.st===7 && /^(당사|공동)/.test(t) && ourPay(it)===0 ? `<span class="bsub">· 비용 없음</span>` : '';   /* 회사 책임 구간이지만 지급 0원 */
@@ -921,6 +922,7 @@ function burdenSentence(it){
   const bt = basis==='조정' ? `원인 조정 — ${why}` : `보증 기준 (${yr}년차)`;
   let line = `${t} · ${bt}`;
   if(t==='당사 대납' && basis==='보증') line += ` — 처리소장 ${hdTx(it)} (시공소장 ${s.bld} 대신)`;
+  if(t==='당사 대납') line += subWhyOf(it) ? ` · 대납 사유 ${subWhyOf(it)}${subFault(it)?'':' (평가 제외)'}` : ' · 대납 사유 미입력';
   if(t==='공동 부담'){ const tot=(it.lab||0)+(it.rst||0); line=`공동 부담 (당사 ${won(tot-(it.sh||0))}원 / 시공사 ${won(it.sh)}원) · ${bt}`; }
   const z = zone(it.site,yr);
   const w = s.ct ? `${s.ct} · 보증 ${yr}년차 → 보증 기준 책임: ${z}${basis==='조정'?' · 원인 조정으로 변경됨':''}` : '계약유형 미등록 — 보증 기준을 계산할 수 없습니다';
@@ -1289,12 +1291,12 @@ function ovCards(){
     <div class="ovstack">${seg.map(x=>tot&&x[2]>0?`<i style="width:${x[2]/tot*100}%;background:${x[3]}" title="${x[0]} ${won(x[2])}원"></i>`:'').join('')}</div>
     <div class="ovleg">${seg.map(x=>`<i style="background:${x[3]}"></i><span>${x[0]}${x[1]?` <small>${x[1]}</small>`:''}</span><span class="a">${won(x[2])}</span><span class="p">${tot?Math.round(x[2]/tot*100):0}%</span>`).join('')}</div>
     <div class="ovfoot"><span>시공소장 부담으로 처리</span><b>${bldN}건 · 당사 0원</b></div></div>`;
-  const sp = rs.filter(r=>r.b[0]==='당사 대납'), g={};
-  sp.forEach(r=>{ const b=(SITES[r.site]||{}).bld||'(미등록)'; g[b]=g[b]||{n:0,a:0}; g[b].n++; g[b].a+=ourOf(r); });
+  const sp = rs.filter(r=>r.b[0]==='당사 대납'), g={}, spF = sp.filter(r=>subFault(r)===true);
+  spF.forEach(r=>{ const b=(SITES[r.site]||{}).bld||'(미등록)'; g[b]=g[b]||{n:0,a:0}; g[b].n++; g[b].a+=ourOf(r); });
   const top = Object.entries(g).sort((x,y)=>y[1].a-x[1].a).slice(0,5), mx = top.length?top[0][1].a||1:1;
-  const c2 = `<div class="card ovc"><div class="ch"><h3>대납 상위 시공소장</h3><span class="ptag g">전체 누적</span><a class="go" href="#cost/subpay">대납 누적 ›</a></div>
-    ${top.length?`<div class="ovrk">${top.map(([b,v],k)=>`<span class="n">${k+1}</span><span class="nm" title="${esc(b)}">${esc(b)}</span><span class="bar"><i style="width:${v.a/mx*100}%"></i></span><span class="a">${won(v.a)}<small>${v.n}건</small></span>`).join('')}</div>`:'<p class="empty">대납 기록이 없습니다</p>'}
-    <div class="ovfoot"><span>대납 합계 <b>${won(sum(sp,ourOf))}원</b> · ${sp.length}건</span><span>시공소장 부재 <b>${sp.filter(r=>r.b[2]==='시공소장 부재').length}건</b></span></div></div>`;
+  const c2 = `<div class="card ovc"><div class="ch"><h3>대납 상위 시공소장</h3><span class="ptag g">소장 책임 사유 · 전체 누적</span><a class="go" href="#cost/subpay">대납 누적 ›</a></div>
+    ${top.length?`<div class="ovrk">${top.map(([b,v],k)=>`<span class="n">${k+1}</span><span class="nm" title="${esc(b)}">${esc(b)}</span><span class="bar"><i style="width:${v.a/mx*100}%"></i></span><span class="a">${won(v.a)}<small>${v.n}건</small></span>`).join('')}</div>`:`<p class="empty">${sp.length?'소장 책임 사유로 기록된 대납이 없습니다':'대납 기록이 없습니다'}</p>`}
+    <div class="ovfoot"><span>대납 합계 <b>${won(sum(sp,ourOf))}원</b> · ${sp.length}건</span><span>평가 제외 <b>${sp.filter(r=>subFault(r)===false).length}건</b> · 사유 미입력 <b>${sp.filter(r=>subFault(r)===null).length}건</b></span></div></div>`;
   const Y = {}; MATS.forEach(m=>{ const y=m.date.getFullYear(); if(!y) return; const o=Y[y]=Y[y]||{v:0,out:0,ret:0,ss:new Set()}; o.v+=m.amt; if(m.amt>=0) o.out+=m.amt; else o.ret-=m.amt; o.ss.add(m.site||m.raw); });
   const ys = Object.keys(Y).map(Number).sort().slice(-5), ymx = Math.max(1,...ys.map(y=>Y[y].v));
   const tS = {}; MATS.filter(m=>inY(m.date)).forEach(m=>{ const k=m.site||m.raw; tS[k]=(tS[k]||0)+m.amt; }); const tp = Object.entries(tS).sort((a,b)=>b[1]-a[1])[0];
@@ -1503,7 +1505,7 @@ function vBurden(){
       <div class="card"><div class="ch"><h3>원인 조정 사유</h3><span class="ptag">${pLabel()}</span></div>
         <p class="cap">판정 ${judged}건 중 원인 조정 ${adj.length}건 (${pct(adj.length,judged)}) · 나머지는 보증 기준 그대로</p>
         <table class="ct mini"><thead><tr><th>사유</th><th>결과 부담</th><th class="amt">건수</th><th class="amt">당사 지급(원)</th></tr></thead><tbody>
-        ${RS.map(([w,res,sig])=>{ const a=adj.filter(r=>r.b[2]===w||(w==='기타'&&!['자재 결함','시공소장 부재','시공사와 협의'].includes(r.b[2]))); return `<tr><td>${w}${sig?` <span class="tg tg-q">${sig}</span>`:''}</td><td>${res}</td><td class="amt">${a.length}</td><td class="amt">${won(a.reduce((x,r)=>x+ourOf(r),0))}</td></tr>`; }).join('')}
+        ${RS.filter(([w])=>w!=='시공소장 부재'||adj.some(r=>r.b[2]===w)).map(([w,res,sig])=>{ const a=adj.filter(r=>r.b[2]===w||(w==='기타'&&!['자재 결함','시공소장 부재','시공사와 협의'].includes(r.b[2]))); return `<tr><td>${w}${w==='시공소장 부재'?' <span class="cap">이전 기록 · 지금은 대납 사유로 입력</span>':''}${sig?` <span class="tg tg-q">${sig}</span>`:''}</td><td>${res}</td><td class="amt">${a.length}</td><td class="amt">${won(a.reduce((x,r)=>x+ourOf(r),0))}</td></tr>`; }).join('')}
         </tbody></table><p class="cap note">사용자 과실은 조정 사유가 아닙니다 — 원인으로만 기록하고 부담은 보증 기준을 따릅니다</p></div>
       <div class="card"><div class="ch"><h3>자재 결함 조정 건수</h3><span class="ptag">전체 누적 · 분기별</span></div>
         <div class="qbars">${qs.map(k=>{ const n=q[k]||0, cur=k===`${String(CY).slice(2)}.${QN+1}Q`; return `<div class="qb ${cur?'cur':''}" title="${k} 자재 결함 ${n}건${cur?' · 진행 중 분기':''}"><b>${n||''}</b><i style="height:${n/qMax*100}%"></i><span>${k}</span></div>`; }).join('')}</div>
@@ -1515,18 +1517,20 @@ function vBurden(){
 function vSubpay(){
   const rs = allRecs().filter(r=>r.b[0]==='당사 대납');
   const g = {}; rs.forEach(r=>{ const b=SITES[r.site].bld; (g[b]=g[b]||[]).push(r); });
-  const rows = Object.entries(g).map(([b,a])=>({b,a,amt:a.reduce((x,r)=>x+ourOf(r),0),swap:a.filter(r=>r.b[1]==='보증').length,abs:a.filter(r=>r.b[2]==='시공소장 부재').length,
-    hds:Object.entries(a.reduce((m,r)=>(m[r.hd]=(m[r.hd]||0)+1,m),{})).sort((x,y)=>y[1]-x[1]), sites:[...new Set(a.map(r=>r.site))]})).sort((x,y)=>y.amt-x.amt);
-  const T = rows.reduce((a,r)=>a+r.amt,0), mx=Math.max(...rows.map(r=>r.amt),1);
-  return head('대납 누적','전체 누적','시공소장 책임 구간에서 당사가 대신 낸 노임·복구비 · 회수하지 않고 기록으로 종결 · 소장 평가·재계약 판단 근거')
-  + `<div class="kpis three">${kpi('c_subpay','대납 금액 누적',won(T)+'원',`${rs.length}건 · 시공소장 ${rows.length}명`)}${kpi('swap','다른 소장이 처리',rows.reduce((a,r)=>a+r.swap,0)+'건','보증 기준 · 처리소장 ≠ 시공소장')}${kpi('c_alert','시공소장 부재',rows.reduce((a,r)=>a+r.abs,0)+'건','원인 조정 · 연락두절·시공불가')}</div>
-    <div class="tcard"><table class="ct"><thead><tr><th style="width:140px">시공소장</th><th class="amt" style="width:80px">건수</th><th style="width:300px">대납 금액(원)</th><th class="amt" style="width:110px">다른 소장 처리</th><th class="amt" style="width:100px">시공소장 부재</th><th>대신 처리한 처리소장</th><th style="width:80px" class="amt">현장</th></tr></thead><tbody>
+  const sA = a => a.reduce((x,r)=>x+ourOf(r),0);
+  const rows = Object.entries(g).map(([b,a])=>{ const F=a.filter(r=>subFault(r)===true), X=a.filter(r=>subFault(r)===false), N=a.filter(r=>subFault(r)===null);
+    return {b,a,amt:sA(a),fA:sA(F),fN:F.length,xN:X.length,xA:sA(X),nN:N.length,
+    hds:Object.entries(a.reduce((m,r)=>(m[r.hd]=(m[r.hd]||0)+1,m),{})).sort((x,y)=>y[1]-x[1]), sites:[...new Set(a.map(r=>r.site))]}; }).sort((x,y)=>y.fA-x.fA||y.amt-x.amt);
+  const T = rows.reduce((a,r)=>a+r.amt,0), mx=Math.max(...rows.map(r=>r.amt),1), Sm=k=>rows.reduce((a,r)=>a+r[k],0);
+  return head('대납 누적','전체 누적','시공소장 책임 구간에서 당사가 대신 낸 노임·복구비 · 회수하지 않고 기록으로 종결 · 소장 책임 사유(연락두절·시공 거부·불가)만 소장 평가·재계약 판단 근거')
+  + `<div class="kpis three">${kpi('c_subpay','대납 금액 누적',won(T)+'원',`${rs.length}건 · 시공소장 ${rows.length}명`)}${kpi('c_alert','소장 책임 · 평가 반영',won(Sm('fA'))+'원',`${Sm('fN')}건 · 연락두절·시공 거부·불가`)}${kpi('swap','평가 제외',Sm('xN')+'건',`${won(Sm('xA'))}원 · 시공사 요청·당사 배정·일정·거리·기타${Sm('nN')?` · 사유 미입력 ${Sm('nN')}건`:''}`)}</div>
+    <div class="tcard"><table class="ct"><thead><tr><th style="width:140px">시공소장</th><th class="amt" style="width:80px">건수</th><th style="width:280px">대납 금액(원)</th><th class="amt" style="width:150px">소장 책임(원)</th><th class="amt" style="width:90px">평가 제외</th><th class="amt" style="width:90px">사유 미입력</th><th>대신 처리한 처리소장</th><th style="width:80px" class="amt">현장</th></tr></thead><tbody>
     ${rows.map(r=>`<tr class="clk" onclick="CF.open['sp_${r.b}']=!CF.open['sp_${r.b}'];renderCost()"><td><b>${CF.open['sp_'+r.b]?'▾':'▸'} ${r.b}</b></td><td class="amt">${r.a.length}</td>
-      <td><div class="hb"><i style="width:${r.amt/mx*100}%"></i><b class="num">${won(r.amt)}</b></div></td><td class="amt">${r.swap}</td><td class="amt">${r.abs}</td>
+      <td><div class="hb"><i style="width:${r.amt/mx*100}%"></i><b class="num">${won(r.amt)}</b></div></td><td class="amt">${r.fN?`<b>${won(r.fA)}</b><small> ${r.fN}건</small>`:0}</td><td class="amt">${r.xN}</td><td class="amt">${r.nN?`<b class="neg">${r.nN}</b>`:0}</td>
       <td class="wrap-t">${r.hds.map(([h,n])=>`${h} ${n}건`).join(' · ')}</td><td class="amt">${r.sites.length}곳</td></tr>
-      ${CF.open['sp_'+r.b]?`<tr class="det"><td colspan="7"><table class="ct mini"><thead><tr><th>처리일</th><th>현장</th><th>처리소장</th><th>사유</th><th class="amt">노임(원)</th><th class="amt">복구비(원)</th><th class="amt">대납(원)</th></tr></thead><tbody>${r.a.slice().sort((x,y)=>y.date-x.date).map(x=>`<tr><td>${fmtD(x.date)}</td><td>${x.site}</td><td>${x.hd}</td><td>${x.b[1]==='조정'?'<span class="tg tg-adj">시공소장 부재</span>':'다른 소장 처리'}</td><td class="amt">${won(x.lab)}</td><td class="amt">${won(x.rst)}</td><td class="amt"><b>${won(ourOf(x))}</b></td></tr>`).join('')}</tbody></table></td></tr>`:''}`).join('')}
-    </tbody><tfoot><tr><td>합계 ${rows.length}명</td><td class="amt">${rs.length}</td><td class="amt-l">${won(T)}</td><td class="amt">${rows.reduce((a,r)=>a+r.swap,0)}</td><td class="amt">${rows.reduce((a,r)=>a+r.abs,0)}</td><td></td><td></td></tr></tfoot></table></div>
-    <p class="cap note">시공소장 = 현장 마스터에 등록된 보증 책임자 · 행을 누르면 건별 내역이 펼쳐집니다</p>`;
+      ${CF.open['sp_'+r.b]?`<tr class="det"><td colspan="8"><table class="ct mini"><thead><tr><th>처리일</th><th>현장</th><th>처리소장</th><th>사유</th><th class="amt">노임(원)</th><th class="amt">복구비(원)</th><th class="amt">대납(원)</th></tr></thead><tbody>${r.a.slice().sort((x,y)=>y.date-x.date).map(x=>`<tr><td>${fmtD(x.date)}</td><td>${x.site}</td><td>${x.hd}</td><td>${subTag(x)}</td><td class="amt">${won(x.lab)}</td><td class="amt">${won(x.rst)}</td><td class="amt"><b>${won(ourOf(x))}</b></td></tr>`).join('')}</tbody></table></td></tr>`:''}`).join('')}
+    </tbody><tfoot><tr><td>합계 ${rows.length}명</td><td class="amt">${rs.length}</td><td class="amt-l">${won(T)}</td><td class="amt">${won(Sm('fA'))}</td><td class="amt">${Sm('xN')}</td><td class="amt">${Sm('nN')}</td><td></td><td></td></tr></tfoot></table></div>
+    <p class="cap note">시공소장 = 현장 마스터에 등록된 보증 책임자 · 소장 책임 금액이 큰 순 · 행을 누르면 건별 내역이 펼쳐집니다 · 사유 미입력 건은 접수 건 비용부담에서 대납 사유를 고르면 반영됩니다</p>`;
 }
 
 /* ── 5. 기안·지급 ── */
@@ -2308,7 +2312,7 @@ async function nextId(){
 /* ── 집계 함수 교체 (실제 날짜 사용) ── */
 function allRecs(){
   const live = ITEMS.filter(i=>i.st>=6 && i.b && i.b[0]!=='부담 미정').map(i=>({
-    id:i.id, site:i.site, date:i.rcvAt, part:i.part, b:i.b, hd:hdTx(i), mat:0, lab:costParts(i).lab+costParts(i).etc, rst:costParts(i).rst, sh:i.sh||0, ourAmt:ourPay(i),
+    id:i.id, site:i.site, date:i.rcvAt, part:i.part, b:i.b, hd:hdTx(i), sw:i.subWhy||null, subNote:i.subNote||null, mat:0, lab:costParts(i).lab+costParts(i).etc, rst:costParts(i).rst, sh:i.sh||0, ourAmt:ourPay(i),
     paidDate: i.st===7 && i.paid ? (i.paidAt||i.stAt) : null, live:i.st }));
   return HIST.concat(live);
 }
@@ -2320,6 +2324,13 @@ function anaRecs(all){
 
 /* ── 부담 판정 ── */
 const ADJ = {'자재 결함':'당사 부담','시공소장 부재':'당사 대납','시공사와 협의':'공동 부담','기타':null};
+/* 대납 사유 (2026-12-01) — 「당사 대납」이면 다른 소장이 처리한 이유를 반드시 고름 · 소장 책임(1)만 대납 상위·시공소장 평가에 반영
+   · 예외의 「시공소장 부재」는 여기로 합침(새로 고를 수 없음) · 이전 기록의 「시공소장 부재」는 소장 책임으로 봄 */
+const SUBW = [['연락두절',1],['시공 거부·불가',1],['일정·거리',0],['시공사 요청',0],['당사 배정',0],['기타',0]];
+const subWhyOf = r => (r && (r.subWhy || r.sw)) || (r && r.b && r.b[1]==='조정' && r.b[2]==='시공소장 부재' ? '시공소장 부재' : null);
+const subFault = r => { const w=subWhyOf(r); if(!w) return null; if(w==='시공소장 부재') return true; const x=SUBW.find(a=>a[0]===w); return !!(x&&x[1]); };
+const subNeed = it => !!(it && it.b && it.b[0]==='당사 대납' && !subWhyOf(it));
+const subTag = r => { const w=subWhyOf(r), f=subFault(r); return !w ? '<span class="tg tg-nodly">사유 미입력</span>' : `<span class="tg ${f?'tg-adj':'tg-subx'}" title="${f?'소장 책임 · 평가 반영':'평가 제외'}">${esc(w)}${w==='기타'&&r.subNote?' — '+esc(r.subNote):''}</span>`; };
 function autoBurden(it){
   const s=SITES[it.site]; if(!s||!s.ct||!s.comp) return null;
   if(wExpired(it.site, it.rcvAt)) return null;   // 보증기간 경과 — 직접 판정
@@ -2409,7 +2420,7 @@ function detail(id){
           <label class="radio"><input type="radio" name="bmode" value="auto" ${!isAdj&&!bOff?'checked':''}> 보증 기준 그대로 — <b>${auto?auto[0]:wX?`계산 불가 (보증기간 경과 · ${fmtD(wE)} 만료)`:'계산 불가 (계약유형·준공일 미등록)'}</b>${auto?` <span class="cap">보증 ${yr}년차 · ${z} 책임 구간${auto[0]==='당사 대납'?` · 처리소장 ${esc(it.hd)} ≠ 시공소장 ${esc(s.bld)}`:''}</span>`:''}</label>
           <label class="radio"><input type="radio" name="bmode" value="adj" ${isAdj?'checked':''}> 원인 조정 (예외)</label>
           <div id="adjBox" class="adjbox" ${isAdj?'':'hidden'}>
-            <div class="g2"><div class="field"><label>조정 사유${isAdj&&it.b[2]==='기타'&&it.adjNote?` <span class="cap">${esc(it.adjNote)}</span>`:''}</label><select class="sel" id="adjR">${[...Object.keys(ADJ), ...(isAdj&&it.b[2]&&!(it.b[2] in ADJ)?[it.b[2]]:[])].map(r=>`<option ${isAdj&&it.b[2]===r?'selected':''}>${r}</option>`).join('')}</select></div>
+            <div class="g2"><div class="field"><label>조정 사유${isAdj&&it.b[2]==='기타'&&it.adjNote?` <span class="cap">${esc(it.adjNote)}</span>`:''}</label><select class="sel" id="adjR">${[...Object.keys(ADJ).filter(r=>r!=='시공소장 부재'||(isAdj&&it.b[2]===r)), ...(isAdj&&it.b[2]&&!(it.b[2] in ADJ)?[it.b[2]]:[])].map(r=>`<option ${isAdj&&it.b[2]===r?'selected':''}>${r}</option>`).join('')}</select></div>
             <div class="field" id="adjTW"><label>부담 (기타일 때)</label><select class="sel" id="adjT">${['당사 부담','당사 대납','시공소장 부담','공동 부담'].map(t=>`<option ${isAdj&&it.b[0]===t?'selected':''}>${t}</option>`).join('')}</select></div></div>
             <div class="field" id="shW"><label>시공사 몫 (원) — 공동 부담일 때 노임·복구비 중 시공사가 내는 금액</label><input class="inp amt-in" id="shV" inputmode="numeric" value="${it.sh?won(it.sh):''}"></div>
           </div>
@@ -2551,6 +2562,7 @@ function detail(id){
   /* 단계 이동 */
   const nx=$('nextSt'); if(nx) nx.onclick=()=>{
     const to = (st===5&&!payNeeded(it))?7:st+1;
+    if(st<=4 && to>=5 && subNeed(it)){ toast('당사 대납 건입니다 — 비용부담에서 대납 사유를 먼저 골라 주세요'); return; }
     const hf=holdFix(it,to);
     dbCase(id,{st:to, stAt:iso(), ...(to===7?{paid:false}:{}), ...(to>=4&&!it.doneAt?{doneAt:ymd(TODAY)}:{}), ...hf.p},`${st}→${to}단계 ${STAGES[to]}${hf.m}`); toast(`${id} → ${to}단계 ${STAGES[to]}`); };
   const pb=$('paidBtn'); if(pb) pb.onclick=()=>{ const d=$('pDt').value; if(!d){ toast('지급일을 입력하세요'); return; }
@@ -3568,7 +3580,7 @@ function costCheck(it, s){
   return `<div class="dsec"><h4>비용 확인 <span class="cap" style="font-weight:400">영업이 입력한 내용 · 확인 후 6단계 기안으로 넘깁니다</span></h4>
     <dl class="kv"><dt>처리완료일</dt><dd>${it.doneAt?it.doneAt.replace(/-/g,'.'):'<b style="color:var(--warn-tx)">미입력</b>'}</dd>
     <dt>처리소장</dt><dd>${esc(hdTx(it)||'미배정')}</dd><dt>하자 원인</dt><dd>${esc(it.cz||'미입력')}</dd>
-    <dt>부담 판정</dt><dd>${it.b&&it.b[0]!=='부담 미정'?esc(it.b[0])+(it.b[1]==='조정'?` <span class="cap">(조정 · ${esc(it.b[2]||'')}${it.b[2]==='기타'&&it.adjNote?' — '+esc(it.adjNote):''})</span>`:''):'<b style="color:var(--warn-tx)">미판정</b>'}</dd>
+    <dt>부담 판정</dt><dd>${it.b&&it.b[0]!=='부담 미정'?esc(it.b[0])+(it.b[1]==='조정'?` <span class="cap">(조정 · ${esc(it.b[2]||'')}${it.b[2]==='기타'&&it.adjNote?' — '+esc(it.adjNote):''})</span>`:'')+(it.b[0]==='당사 대납'?subTag(it):''):'<b style="color:var(--warn-tx)">미판정</b>'}</dd>
     <dt>2차 피해</dt><dd>${it.dmg.length?it.dmg.length+'건':'없음'}</dd></dl>
     <table class="ct cchk"><tbody>
       ${row(`노임 <span class="cap">일당 ${won(it.labRate||0)} × ${it.labCnt||0}명</span>`, won(p.lab)+'원')}
@@ -3662,6 +3674,7 @@ function progHtml(it){
 function bindProg(it){
   drawer.querySelectorAll('.prog.locked [data-go]').forEach(el=>el.onclick=()=>toast('종결된 건입니다 · 수정하려면 아래 「종결 해제」를 누르세요'));
   drawer.querySelectorAll('.prog.go [data-go]').forEach(el=>el.onclick=()=>{ const to=+el.dataset.go; if(to===it.st) return;
+    if(it.st<=4 && to>=5 && subNeed(it)){ toast('당사 대납 건입니다 — 비용부담에서 대납 사유를 먼저 골라 주세요'); const w=drawer.querySelector('.bxsw'); if(w) w.scrollIntoView({block:'center',behavior:'smooth'}); return; }
     /* 지급이 필요한 건은 7단계로 바로 못 감 — 6단계 「지급 완료」에서 지급일·기안번호와 함께 종결 (2026-11-01) */
     if(to===7 && payNeeded(it) && !it.paid && !holdFix(it,7).p.paid){
       if(it.st===6){ toast('지급일을 입력한 뒤 아래 「지급 완료 · 처리 완료」를 눌러 주세요'); const d=document.getElementById('pDt')||document.getElementById('paidBtn'); if(d){ d.scrollIntoView({block:'center',behavior:'smooth'}); d.focus&&d.focus({preventScroll:true}); } }
@@ -3674,7 +3687,7 @@ function bindProg(it){
     const plgW = to>=3 && it.st<3 && pledgeOpen(it);   // 확약서 서명 전에 보수 단계로 넘기는지 (저장 전에 판정)
     dbCase(it.id,{st:to, stAt:iso(), ...extra, ...(to>=4&&!it.doneAt?{doneAt:ymd(TODAY)}:{}), ...hf.p},`${it.st}→${to}단계 ${STAGES[to]} (직접 이동)${hf.m}`); toast(`${it.id} → ${to}단계 ${STAGES[to]}${hf.p.paid?' · 지급 완료 복원':''}${plgW?' · 하자확약서 서명 전입니다':''}`); });
 }
-function missNote(it){ const m=[]; if(it.st>=3&&!it.hd) m.push('처리소장'); if(it.st>=4&&!it.cz) m.push('하자 원인'); if(it.st>=5&&(!it.b||it.b[0]==='부담 미정')) m.push('부담 판정'); if(it.st>=6&&!it.costAt) m.push('비용');
+function missNote(it){ const m=[]; if(it.st>=3&&!it.hd) m.push('처리소장'); if(it.st>=4&&!it.cz) m.push('하자 원인'); if(it.st>=5&&(!it.b||it.b[0]==='부담 미정')) m.push('부담 판정'); if(it.st>=5&&subNeed(it)) m.push('대납 사유'); if(it.st>=6&&!it.costAt) m.push('비용');
   return m.length?`<p class="cap" style="margin-top:6px;color:var(--warn-tx)">아직 비어 있는 값: ${m.join(' · ')} — 판정·비용이 없으면 예산·지급 집계에서 빠집니다</p>`:''; }
 
 /* 비용 입력 초안 (저장 전까지 화면에만 유지 · 실시간 갱신에 지워지지 않음) */
@@ -4081,12 +4094,12 @@ AF.bk = AF.bk || 'bld';
 function aBld(){
   const rs = anaRecs(1).filter(aIn), IM = {}; ITEMS.forEach(i=>IM[i.id]=i);
   const P = {};
-  const row = n => P[n] = P[n] || {n, cnt:0, sites:{}, rec:0, other:0, own:0, sub:0, lab:0, hdBy:{}};
+  const row = n => P[n] = P[n] || {n, cnt:0, sites:{}, rec:0, other:0, own:0, sub:0, subX:0, lab:0, hdBy:{}};
   if(AF.bk==='bld'){
     rs.forEach(r=>{ const it=IM[r.id]; if(!it) return; const B=bldsOf(SITES[r.site]); const oth=hdsOf(it).filter(h=>!B.includes(h));
       B.forEach(n=>{ const p=row(n); p.cnt++; p.sites[r.site]=(p.sites[r.site]||0)+1; if(seqOf(it)>1) p.rec++;
         if(oth.length){ p.other++; oth.forEach(h=>p.hdBy[h]=(p.hdBy[h]||0)+1); }
-        if(it.b && it.b[0]==='당사 대납') p.sub += ourPay(it); }); });
+        if(it.b && it.b[0]==='당사 대납'){ if(subFault(it)===true) p.sub += ourPay(it); else p.subX += ourPay(it); } }); });
     /* 담당 현장 수 (발생률 분모) — 공종 필터 반영 */
     Object.values(SITES).forEach(s=>{ if(s.wait || (AF.gong && !hasG(s,AF.gong))) return; bldsOf(s).forEach(n=>{ if(P[n]) P[n].own++; }); });
   } else {
@@ -4100,14 +4113,14 @@ function aBld(){
   const tg = `<div class="bkt ptg"><button type="button" class="${AF.bk==='bld'?'on':''}" onclick="AF.bk='bld';renderAna()">시공소장 기준</button><button type="button" class="${AF.bk==='hd'?'on':''}" onclick="AF.bk='hd';renderAna()">처리소장 기준</button></div>`;
   const kp = `<div class="kpis">${kpi('c_people', AF.bk==='bld'?'하자가 난 시공소장':'처리한 소장', L.length+'명', `분석 대상 접수 ${tot}건`)}${kpi('a_k_cnt','상위 3명 비중', pct(top3, AF.bk==='bld'?L.reduce((a,p)=>a+p.cnt,0):tot), L.slice(0,3).map(p=>`${esc(p.n)} ${p.cnt}`).join(' · ')||'—','yel')}${kpi('a_k_rec','재발 포함 소장', L.filter(p=>p.rec).length+'명', '재발 2차 이상 접수가 있는 소장')}</div>`;
   const tb = AF.bk==='bld'
-    ? `<table class="ct mini bldt"><thead><tr><th>시공소장</th><th class="amt">하자 건수</th><th class="amt">하자 난 현장</th><th class="amt">담당 현장</th><th class="amt">발생률</th><th class="amt">현장당 건수</th><th class="amt">재발</th><th class="amt">다른 소장 처리</th><th class="amt">대납 금액(원)</th><th>현장</th></tr></thead><tbody>
-      ${L.map(p=>{ const ns=Object.keys(p.sites).length; return `<tr><td>${rankBadge(L,p)}<b>${esc(p.n)}</b></td><td class="amt"><b>${p.cnt}</b></td><td class="amt">${ns}</td><td class="amt">${p.own||'—'}</td><td class="amt">${p.own?pct(ns,p.own):'—'}</td><td class="amt">${p.own?(p.cnt/p.own).toFixed(2):'—'}</td><td class="amt">${p.rec?`<b class="neg">${p.rec}</b>`:0}</td><td class="amt">${p.other?`${p.other}<small>${Object.entries(p.hdBy).map(([h,c])=>esc(h)+' '+c).join(' · ')}</small>`:0}</td><td class="amt">${p.sub?won(p.sub):0}</td><td class="sl">${siteTx(p)}</td></tr>`; }).join('')}
+    ? `<table class="ct mini bldt"><thead><tr><th>시공소장</th><th class="amt">하자 건수</th><th class="amt">하자 난 현장</th><th class="amt">담당 현장</th><th class="amt">발생률</th><th class="amt">현장당 건수</th><th class="amt">재발</th><th class="amt">다른 소장 처리</th><th class="amt">대납 금액(원)<small>소장 책임</small></th><th>현장</th></tr></thead><tbody>
+      ${L.map(p=>{ const ns=Object.keys(p.sites).length; return `<tr><td>${rankBadge(L,p)}<b>${esc(p.n)}</b></td><td class="amt"><b>${p.cnt}</b></td><td class="amt">${ns}</td><td class="amt">${p.own||'—'}</td><td class="amt">${p.own?pct(ns,p.own):'—'}</td><td class="amt">${p.own?(p.cnt/p.own).toFixed(2):'—'}</td><td class="amt">${p.rec?`<b class="neg">${p.rec}</b>`:0}</td><td class="amt">${p.other?`${p.other}<small>${Object.entries(p.hdBy).map(([h,c])=>esc(h)+' '+c).join(' · ')}</small>`:0}</td><td class="amt">${p.sub?won(p.sub):0}${p.subX?`<small title="시공사 요청·당사 배정·일정·거리·기타·사유 미입력">제외 ${won(p.subX)}</small>`:''}</td><td class="sl">${siteTx(p)}</td></tr>`; }).join('')}
       </tbody></table>`
     : `<table class="ct mini bldt"><thead><tr><th>처리소장</th><th class="amt">처리 건수</th><th class="amt">현장 수</th><th class="amt">본인 시공 현장</th><th class="amt">다른 소장 현장 대신 처리</th><th class="amt">재발</th><th class="amt">노임(원)</th><th>현장</th></tr></thead><tbody>
       ${L.map(p=>`<tr><td>${rankBadge(L,p)}<b>${esc(p.n)}</b></td><td class="amt"><b>${p.cnt}</b></td><td class="amt">${Object.keys(p.sites).length}</td><td class="amt">${p.cnt-p.other}</td><td class="amt">${p.other}</td><td class="amt">${p.rec?`<b class="neg">${p.rec}</b>`:0}</td><td class="amt">${p.lab?won(p.lab):0}</td><td class="sl">${siteTx(p)}</td></tr>`).join('')}
       </tbody></table>${noHd?`<p class="cap" style="margin-top:8px">처리소장 미배정 ${noHd}건은 제외</p>`:''}`;
   const note = AF.bk==='bld'
-    ? '시공소장 = 현장에 등록된 보증 책임자 · 공동 시공소장 현장은 소장마다 1건씩 집계 · 발생률 = 하자 난 현장 ÷ 담당 현장(등록 현장 기준) · 다른 소장 처리 = 처리소장이 그 현장 시공소장이 아닌 건'
+    ? '시공소장 = 현장에 등록된 보증 책임자 · 공동 시공소장 현장은 소장마다 1건씩 집계 · 발생률 = 하자 난 현장 ÷ 담당 현장(등록 현장 기준) · 다른 소장 처리 = 처리소장이 그 현장 시공소장이 아닌 건 · 대납 금액 = 대납 사유가 소장 책임(연락두절·시공 거부·불가)인 것만'
     : '처리소장 = 그 접수를 실제로 처리한 사람 · 시공소장일 수도 아닐 수도 있음 · 처리소장이 여럿인 건은 각자 1건씩 집계, 노임은 인원수로 나눠 배분';
   return aHead('시공소장별', note) + tg + kp
     + `<div class="card"><div class="ch"><h3>${AF.bk==='bld'?'시공소장별 하자 누적':'처리소장별 처리 누적'}</h3><span class="ptag">${aLabel()}</span><span class="cap">건수 많은 순 · 재발·대납이 겹치는 소장은 평가·재계약 검토 대상</span></div>
@@ -4901,6 +4914,7 @@ function enhanceBurden(){
   const autoT=autoB?autoB.textContent.trim():'', autoOk=!!BX_MEAN[autoT];
   const isAdj=it.b&&it.b[1]==='조정', cur=it.b&&it.b[0]?it.b[0]:'부담 미정';
   const reasons=[...adjR.options].map(o=>o.value);
+  const sw=subWhyOf(it), swLegacy = sw==='시공소장 부재' && !it.subWhy;
   const resOf=r=> (r in ADJ && ADJ[r]!=null)? ADJ[r] : null;
   const ui=document.createElement('div'); ui.className='bx';
   ui.innerHTML=`
@@ -4921,6 +4935,12 @@ function enhanceBurden(){
         <input class="inp bxnote" placeholder="기타 사유 메모 (예: 관리사무소 요청으로 회사 처리)" value="${esc(it.adjNote||'')}">
       </div>
       <div class="bxsh"></div>
+    </div>
+    <div class="bxsw" ${cur==='당사 대납'?'':'hidden'}>
+      <div class="bxh">대납 사유 <b class="req">필수</b> <span>시공소장 대신 다른 소장이 처리한 이유 · 고르지 않으면 5단계로 넘어가지 않습니다</span></div>
+      ${swLegacy?'<p class="cap">이전 기록: 원인 조정 「시공소장 부재」 — 소장 책임으로 집계 중입니다. 아래에서 고르면 그 사유로 바뀝니다.</p>':''}
+      <div class="bxrs">${SUBW.map(([w,f])=>`<button type="button" class="bxr ${it.subWhy===w?'on':''}" data-sw="${esc(w)}"><b>${esc(w)}</b><span class="swf ${f?'f':''}">${f?'소장 책임 · 평가 반영':'평가 제외'}</span></button>`).join('')}</div>
+      <input class="inp swnote" placeholder="기타 사유 메모 (예: 하자 범위가 커서 인원 보강)" value="${esc(it.subNote||'')}" ${it.subWhy==='기타'?'':'hidden'}>
     </div>`;
   bo.insertBefore(ui, bo.firstChild);
   /* 기존 표시는 숨김 (값·이벤트는 그대로 사용) */
@@ -4930,13 +4950,17 @@ function enhanceBurden(){
   bo.querySelectorAll('.burden-line').forEach(p=>p.style.display='none');
   const adjBox=ui.querySelector('.bxadj'), tw=ui.querySelector('.bxtw');
   const fire=(el,ev='change')=>el.dispatchEvent(new Event(ev,{bubbles:true}));
-  const setRes=t=>{ const r=ui.querySelector('.bxres'); r.querySelector('.bxchip').outerHTML=bxChip(t); r.querySelector('.bxm').textContent=BX_MEAN[t]||''; };
+  const setRes=t=>{ const r=ui.querySelector('.bxres'); r.querySelector('.bxchip').outerHTML=bxChip(t); r.querySelector('.bxm').textContent=BX_MEAN[t]||''; ui.querySelector('.bxsw').hidden = t!=='당사 대납'; };
+  ui.querySelectorAll('[data-sw]').forEach(b=>b.onclick=()=>{ const w=b.dataset.sw; ui.querySelectorAll('[data-sw]').forEach(x=>x.classList.toggle('on',x===b));
+    const n=ui.querySelector('.swnote'); n.hidden = w!=='기타'; if(w==='기타') n.focus({preventScroll:true});
+    if(it.subWhy===w) return; it.subWhy=w; dbCase(it.id,{subWhy:w}, `대납 사유 · ${w}${SUBW.find(x=>x[0]===w)[1]?' (소장 책임)':' (평가 제외)'}`); });
+  { const n=ui.querySelector('.swnote'); n.onchange=()=>{ const v=n.value.trim(); if((it.subNote||'')===v) return; it.subNote=v||null; dbCase(it.id,{subNote:v||null}, v?`대납 사유 메모 · ${v.slice(0,40)}`:'대납 사유 메모 삭제'); }; }
   ui.querySelector('[data-m=auto]').onclick=()=>{ if(!autoOk) return;
     ui.querySelectorAll('.bxc').forEach(b=>b.classList.toggle('on',b.dataset.m==='auto')); adjBox.hidden=true;
     rA.checked=true; fire(rA); setRes(autoT); };
   ui.querySelector('[data-m=adj]').onclick=()=>{ ui.querySelectorAll('.bxc').forEach(b=>b.classList.toggle('on',b.dataset.m==='adj')); adjBox.hidden=false; };
-  ui.querySelectorAll('.bxr').forEach(b=>b.onclick=()=>{ const r=b.dataset.r, t=resOf(r);
-    ui.querySelectorAll('.bxr').forEach(x=>x.classList.toggle('on',x===b));
+  ui.querySelectorAll('.bxadj .bxr').forEach(b=>b.onclick=()=>{ const r=b.dataset.r, t=resOf(r);
+    ui.querySelectorAll('.bxadj .bxr').forEach(x=>x.classList.toggle('on',x===b));
     tw.hidden = t!=null; adjR.value=r; rJ.checked=true;
     if(t!=null){ fire(adjR); setRes(t); }
     else { ui.querySelectorAll('.bxtb').forEach(x=>x.classList.remove('on')); }   /* 기타 — 부담을 고르면 저장 */
@@ -4965,6 +4989,12 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .bxc.on .bxt::before{content:'✓';color:var(--sky,#1a8cf0)}
 .bxc small{font-size:12px;color:#5d7a99;line-height:1.45}
 .bxadj{padding:12px 14px;border-radius:12px;background:#f7f9fc;border:1px dashed #cfdbe8;display:flex;flex-direction:column;gap:8px}
+.bxadj[hidden],.bxtw[hidden],.bxsw[hidden],.swnote[hidden]{display:none}
+.bxsw{padding:12px 14px;border-radius:12px;background:#f7f4ff;border:1px solid #ddd3fb;display:flex;flex-direction:column;gap:8px}
+.bxsw .bxh{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.bxsw .bxh span{font-weight:500;color:#7a86a0}
+.bxsw .req{font-size:11px;color:#fff;background:#7b5cff;border-radius:999px;padding:1px 8px}
+.bxsw .swf{font-size:11.5px;font-weight:600;color:#8a94a6;white-space:nowrap}.bxsw .swf.f{color:#a35a00}
+.tg-subx{background:#eef1f5;color:#5d6b7e}
 .bxh{font-size:12px;font-weight:700;color:#5d7a99}
 .bxrs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .bxr{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;border-radius:10px;border:1.5px solid #d9e2ec;background:#fff;cursor:pointer;font:inherit;color:#16304d;text-align:left}
