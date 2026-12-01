@@ -2421,7 +2421,7 @@ function detail(id){
           <label class="radio"><input type="radio" name="bmode" value="adj" ${isAdj?'checked':''}> 원인 조정 (예외)</label>
           <div id="adjBox" class="adjbox" ${isAdj?'':'hidden'}>
             <div class="g2"><div class="field"><label>조정 사유${isAdj&&it.b[2]==='기타'&&it.adjNote?` <span class="cap">${esc(it.adjNote)}</span>`:''}</label><select class="sel" id="adjR">${[...Object.keys(ADJ).filter(r=>r!=='시공소장 부재'||(isAdj&&it.b[2]===r)), ...(isAdj&&it.b[2]&&!(it.b[2] in ADJ)?[it.b[2]]:[])].map(r=>`<option ${isAdj&&it.b[2]===r?'selected':''}>${r}</option>`).join('')}</select></div>
-            <div class="field" id="adjTW"><label>부담 (기타일 때)</label><select class="sel" id="adjT">${['당사 부담','당사 대납','시공소장 부담','공동 부담'].map(t=>`<option ${isAdj&&it.b[0]===t?'selected':''}>${t}</option>`).join('')}</select></div></div>
+            <div class="field" id="adjTW"><label>부담 (기타일 때)</label><select class="sel" id="adjT">${['당사 부담',...(isAdj&&it.b[0]==='당사 대납'?['당사 대납']:[]),'시공소장 부담','공동 부담'].map(t=>`<option ${isAdj&&it.b[0]===t?'selected':''}>${t}</option>`).join('')}</select></div></div>
             <div class="field" id="shW"><label>시공사 몫 (원) — 공동 부담일 때 노임·복구비 중 시공사가 내는 금액</label><input class="inp amt-in" id="shV" inputmode="numeric" value="${it.sh?won(it.sh):''}"></div>
           </div>
           ${bOff?`<div class="alert warn" style="margin-top:12px">저장된 부담 <b>${esc(it.b[0])}</b>이 지금 보증 기준 계산(<b>${esc(auto[0])}</b>)과 다릅니다. 맞는 쪽을 골라 주세요.</div>`:''}
