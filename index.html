@@ -1319,6 +1319,10 @@ function vSites(){
   const list = base.filter(x=>!CF.cst||(CF.cst==='miss'?wMiss(x.s).length>0:x.state===CF.cst));
   const ord={wait:0,over:1,risk:2,ok:3,end:4};
   list.sort((a,b)=>ord[a.state]-ord[b.state] || (b.pace||0)-(a.pace||0));
+  /* 준공일 미입력 보기 — 하자 접수가 있는 현장을 맨 위로, 뱃지 표시 (2026-12-03) */
+  const hzN = n => ITEMS.filter(i=>i.site===n).length;
+  if(CF.cst==='miss') list.sort((a,b)=>hzN(b.nm)-hzN(a.nm));
+  const hzB = n => { if(CF.cst!=='miss') return ''; const k=hzN(n); return k?` <span class="hzb" title="이 현장의 하자 접수 건 — 준공일·보증기간을 넣어야 부담이 자동 판정됩니다">하자 접수 ${k}건</span>`:''; };
   const wait = sts.filter(x=>x.s.wait&&!fcHold(x.s));
   const blocked = n => ITEMS.filter(i=>i.site===n && i.st<7).length;
   const D = CF.detail;
@@ -1350,11 +1354,11 @@ function vSites(){
       ${D?'<th class="amt" style="width:112px">자재비(원)<small>출고−회수</small></th><th class="amt" style="width:104px">노임(원)</th><th class="amt" style="width:96px">복구비(원)</th>':''}
       <th class="amt" style="width:108px">집행(원)</th><th style="width:190px">예산 사용 · 보증 경과</th><th class="amt" style="width:108px">잔여(원)</th><th style="width:86px">상태</th><th style="width:86px"></th></tr></thead><tbody>
     ${list.map(x=>{ const s=x.s;
-      if(s.wait) return `<tr class="wait-row"><td><span class="site">${x.nm}<small>${s.co} · 시공소장 ${s.bld||'—'}</small></span></td><td>${s.ct?`${s.ct}<small class="d2">적용률 ${(rate(s.ct)*100).toFixed(1)}%</small>`:'<span class="cap">미등록</span>'}</td>
+      if(s.wait) return `<tr class="wait-row"><td><span class="site">${x.nm}${hzB(x.nm)}<small>${s.co} · 시공소장 ${s.bld||'—'}</small></span></td><td>${s.ct?`${s.ct}<small class="d2">적용률 ${(rate(s.ct)*100).toFixed(1)}%</small>`:'<span class="cap">미등록</span>'}</td>
         <td>${compCell(x)}</td>
         <td colspan="${D?7:4}" class="wait-msg"><span title="${esc(`정식 등록 후 산정 — ${[(s.rev==null||s.rev==='')&&'확정매출액', !s.ct&&'계약유형'].filter(Boolean).join('·')||'확정매출액'}이 없어 하자예산을 편성할 수 없습니다${s.siteNote?' · '+s.siteNote:''} · 진행 중 접수 ${blocked(x.nm)}건`)}">확정매출 산정대기</span>${blocked(x.nm)?` <b class="wblk">진행 중 접수 ${blocked(x.nm)}건</b>`:''}</td>
         <td></td><td>${stTag(x)}</td><td><button class="btn btn-yel sm" onclick="openSiteForm('${x.nm}',true)">정식 등록</button></td></tr>`;
-      return `<tr><td><span class="site">${x.nm}<small>${s.co}${s.code?' · ERP '+s.code:''} · 시공소장 ${s.bld||'—'}${s.pp?' · <b style="color:var(--sky)">pour-pay</b>':''}</small>${grpLine(x.nm)}</span></td>
+      return `<tr><td><span class="site">${x.nm}${hzB(x.nm)}<small>${s.co}${s.code?' · ERP '+s.code:''} · 시공소장 ${s.bld||'—'}${s.pp?' · <b style="color:var(--sky)">pour-pay</b>':''}</small>${grpLine(x.nm)}</span></td>
         <td>${s.ct}<small class="d2">적용률 ${(rate(s.ct)*100).toFixed(1)}%</small></td>
         <td>${compCell(x)}</td>
         <td class="amt">${won(s.rev)}</td><td class="amt"><b>${won(s.budget)}</b></td>
@@ -4999,6 +5003,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .bxc small{font-size:12px;color:#5d7a99;line-height:1.45}
 .bxadj{padding:12px 14px;border-radius:12px;background:#f7f9fc;border:1px dashed #cfdbe8;display:flex;flex-direction:column;gap:8px}
 .bxadj[hidden],.bxtw[hidden],.bxsw[hidden],.swnote[hidden]{display:none}
+.hzb{display:inline-block;margin-left:6px;font-size:11.5px;font-weight:700;color:#a35a00;background:#fff1e0;border-radius:999px;padding:1px 8px;vertical-align:1px;white-space:nowrap}
 .bxsw{padding:12px 14px;border-radius:12px;background:#f7f4ff;border:1px solid #ddd3fb;display:flex;flex-direction:column;gap:8px}
 .bxsw .bxh{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.bxsw .bxh span{font-weight:500;color:#7a86a0}
 .bxsw .req{font-size:11px;color:#fff;background:#7b5cff;border-radius:999px;padding:1px 8px}
