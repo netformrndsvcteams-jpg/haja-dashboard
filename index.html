@@ -863,7 +863,7 @@ function renderTrack(){
 /* ── 필터 칩 ── */
 const CHIPS = [
   {k:'over',l:'기한 초과',red:1,f:i=>over(i)>0},
-  {k:'tbd',l:'부담 미정',f:i=>i.st>=4&&i.st<7&&i.b&&i.b[0]==='부담 미정'},
+  {k:'tbd',l:'부담 미정',f:i=>i.st>=4&&(!i.b||i.b[0]==='부담 미정')},   /* 종결 건·판정값이 빈 건 포함 (2026-12-03) */
   {k:'dmg',l:'2차 피해',f:i=>i.dmg&&i.dmg.length},
   {k:'new',l:'앱 신규 미확인',f:i=>i.unseen},
   {k:'wait',l:'확인 대기 현장',f:i=>SITES[i.site].wait},
@@ -1476,7 +1476,7 @@ function vBurden(){
     return {t,label,sub,n:a.length,nPaid,n0:a.length-nPaid,lab,rst,our,bz,aj,adjN:a.filter(r=>r.b[1]==='조정').length}; };
   const R = [row('당사 부담','당사 부담','당사 책임구간'), row('당사 대납','당사 대납','소장 몫 대신 지급'), row('공동 부담','공동 부담','당사 몫')];
   const shA = sum(by('공동 부담'),r=>r.sh||0);
-  const bld = by('시공소장 부담'), tbd = ITEMS.filter(i=>i.st>=4&&i.st<7&&i.b&&i.b[0]==='부담 미정');
+  const bld = by('시공소장 부담'), tbd = ITEMS.filter(i=>i.st>=4&&(!i.b||i.b[0]==='부담 미정'));
   const pastL = by('과거 이력').reduce((a,r)=>a+(r.lab||0),0), payA = R.reduce((a,r)=>a+r.our,0)+pastL, matUA = matU(m=>inP(m.date)), total = matA+matUA+payA;
   const judged = rs.length, paidN = R.reduce((a,r)=>a+r.nPaid,0), zeroN = R.reduce((a,r)=>a+r.n0,0);
   const segs = [['mat',matA+matUA],['our',R[0].our],['sub',R[1].our],['joint',R[2].our],['past',pastL]].filter(x=>x[0]!=='past'||x[1]>0);
@@ -3674,6 +3674,13 @@ function progHtml(it){
 function bindProg(it){
   drawer.querySelectorAll('.prog.locked [data-go]').forEach(el=>el.onclick=()=>toast('종결된 건입니다 · 수정하려면 아래 「종결 해제」를 누르세요'));
   drawer.querySelectorAll('.prog.go [data-go]').forEach(el=>el.onclick=()=>{ const to=+el.dataset.go; if(to===it.st) return;
+    /* 3단계 이하에서 5단계 이후로 건너뛸 때도 부담 판정 — 보증 기준 자동, 계산 불가·대납이면 4단계에서 먼저 정하도록 막음 (2026-12-03) */
+    let jumpB=null;
+    if(it.st<4 && to>=5 && (!it.b||it.b[0]==='부담 미정')){
+      const ab=autoBurden(it);
+      if(!ab){ toast('부담 판정을 먼저 입력하세요 — 4단계 보수 완료로 옮겨 비용부담을 정한 뒤 넘겨 주세요'); return; }
+      if(ab[0]==='당사 대납'){ toast('보증 기준으로 당사 대납입니다 — 4단계 보수 완료로 옮겨 대납 사유를 고른 뒤 넘겨 주세요'); return; }
+      jumpB=ab; }
     if(it.st<=4 && to>=5 && subNeed(it)){ toast('당사 대납 건입니다 — 비용부담에서 대납 사유를 먼저 골라 주세요'); const w=drawer.querySelector('.bxsw'); if(w) w.scrollIntoView({block:'center',behavior:'smooth'}); return; }
     /* 지급이 필요한 건은 7단계로 바로 못 감 — 6단계 「지급 완료」에서 지급일·기안번호와 함께 종결 (2026-11-01) */
     if(to===7 && payNeeded(it) && !it.paid && !holdFix(it,7).p.paid){
@@ -3685,7 +3692,7 @@ function bindProg(it){
     const extra = to<7 ? {paid:false, ...(it.st===7?{paidAt:null}:{})} : {};
     const hf=holdFix(it,to);
     const plgW = to>=3 && it.st<3 && pledgeOpen(it);   // 확약서 서명 전에 보수 단계로 넘기는지 (저장 전에 판정)
-    dbCase(it.id,{st:to, stAt:iso(), ...extra, ...(to>=4&&!it.doneAt?{doneAt:ymd(TODAY)}:{}), ...hf.p},`${it.st}→${to}단계 ${STAGES[to]} (직접 이동)${hf.m}`); toast(`${it.id} → ${to}단계 ${STAGES[to]}${hf.p.paid?' · 지급 완료 복원':''}${plgW?' · 하자확약서 서명 전입니다':''}`); });
+    dbCase(it.id,{st:to, stAt:iso(), ...extra, ...(to>=4&&!it.doneAt?{doneAt:ymd(TODAY)}:{}), ...hf.p, ...(jumpB?{b:jumpB, sh:0}:{})},`${it.st}→${to}단계 ${STAGES[to]} (직접 이동)${hf.m}${jumpB?` · 부담 판정 ${jumpB[0]} (보증 기준 · 자동)`:''}`); toast(`${it.id} → ${to}단계 ${STAGES[to]}${hf.p.paid?' · 지급 완료 복원':''}${plgW?' · 하자확약서 서명 전입니다':''}`); });
 }
 function missNote(it){ const m=[]; if(it.st>=3&&!it.hd) m.push('처리소장'); if(it.st>=4&&!it.cz) m.push('하자 원인'); if(it.st>=5&&(!it.b||it.b[0]==='부담 미정')) m.push('부담 판정'); if(it.st>=5&&subNeed(it)) m.push('대납 사유'); if(it.st>=6&&!it.costAt) m.push('비용');
   return m.length?`<p class="cap" style="margin-top:6px;color:var(--warn-tx)">아직 비어 있는 값: ${m.join(' · ')} — 판정·비용이 없으면 예산·지급 집계에서 빠집니다</p>`:''; }
