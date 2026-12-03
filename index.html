@@ -1314,7 +1314,8 @@ function ovCards(){
 function vSites(){
   let sts = Object.keys(SITES).map(siteStat);
   const years=[...new Set(sts.map(x=>cYear(x.s)))].sort();
-  const cnt = k => sts.filter(x=>x.state===k).length;
+  const stsV = sts.filter(x=>!fcHold(x.s));   /* 칩 숫자는 목록과 같게 — 잔금 계산서 전 기술자문 확인 대기 현장 제외 (2026-12-03) */
+  const cnt = k => stsV.filter(x=>x.state===k).length;
   const base = sts.filter(x=>!fcHold(x.s)&&(!CF.cy||String(cYear(x.s))===CF.cy)&&(!CF.cct||x.s.ct===CF.cct)&&(!CF.q||x.nm.includes(CF.q.trim())||(x.s.co||'').includes(CF.q.trim())));
   const list = base.filter(x=>!CF.cst||(CF.cst==='miss'?wMiss(x.s).length>0:x.state===CF.cst));
   const ord={wait:0,over:1,risk:2,ok:3,end:4};
@@ -1345,7 +1346,7 @@ function vSites(){
       <select class="sel" onchange="CF.cy=this.value;renderCost()"><option value="">준공연도 전체</option>${years.map(y=>`<option ${CF.cy==y?'selected':''} value="${y}">${yLab(y,' 준공')}</option>`).join('')}</select>
       <select class="sel" onchange="CF.cct=this.value;renderCost()"><option value="">계약유형 전체</option>${['컨설팅','기술자문컨설팅','기술자문'].map(c=>`<option ${CF.cct===c?'selected':''}>${c}</option>`).join('')}</select>
       <input class="inp" id="sQ" placeholder="현장명·업체명 검색" value="${CF.q}" oninput="CF.q=this.value;softCost()">
-      <div class="seg">${[['','전체',sts.length],['over','예산 초과',cnt('over')],['risk','초과 예상',cnt('risk')],['ok','예산 내',cnt('ok')],['end','보증 종료',cnt('end')],['wait','확인 대기',cnt('wait')],['miss','준공일 미입력',sts.filter(x=>wMiss(x.s).length).length]].map(([k,l,n])=>`<button class="${CF.cst===k?'on':''} ${k}" onclick="CF.cst='${k}';renderCost()">${l} <b>${n}</b></button>`).join('')}</div>
+      <div class="seg">${[['','전체',stsV.length],['over','예산 초과',cnt('over')],['risk','초과 예상',cnt('risk')],['ok','예산 내',cnt('ok')],['end','보증 종료',cnt('end')],['wait','확인 대기',cnt('wait')],['miss','준공일 미입력',stsV.filter(x=>wMiss(x.s).length).length]].map(([k,l,n])=>`<button class="${CF.cst===k?'on':''} ${k}" onclick="CF.cst='${k}';renderCost()">${l} <b>${n}</b></button>`).join('')}</div>
       <label class="tgl"><input type="checkbox" ${D?'checked':''} onchange="CF.detail=this.checked;renderCost()"> 집행 내역 펼치기</label>
     </div>
     <div class="tcard ${D?'scroll':''}"><table class="ct st-tbl"><thead><tr>
