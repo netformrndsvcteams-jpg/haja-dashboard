@@ -1647,7 +1647,7 @@ function costRoute(sub){ if(sub==='ret'){ location.hash='#mat/ret'; return; } CF
    ════════════════════════════════════════════ */
 const PARTS6 = ['일반면','배수로','파라펫','드레인 주변','조인트','옥탑 벽체','기타'];
 const PHS6   = ['누수','물고임','들뜸','균열','박리','훼손','변색','오염','보강'];
-const CAUSES = ['시공 불량','자재 결함','외부 요인','경년 열화','사용자 과실','기타'];
+const CAUSES = ['시공 불량','자재 결함','외부 요인','경년 열화','사용자 과실','시공범위 밖','기타'];
 /* 하자 원인 여러 개 (2026-12-03) — czs 배열, cz는 첫 원인(이전 자료 호환) · 통계는 원인마다 1건씩 셈 */
 const czList = r => { const a=(r&&r.czs&&r.czs.length? r.czs : [r&&r.cz]).filter(Boolean); return [...new Set(a)]; };
 const czHas = (r,c) => czList(r).includes(c);
@@ -1910,7 +1910,7 @@ function aCause(){
       </tbody></table></div>
     <div class="tcard"><table class="ct"><thead><tr><th>원인</th><th class="amt">건수</th><th class="amt">비중</th><th>주요 부위</th><th>주요 현상</th><th class="amt">건당 처리비용(원)</th><th>R&D 관점</th></tr></thead><tbody>
       ${cc.map(([c,n])=>{ const a=czd.filter(r=>czHas(r,c)); const tp=PARTS6.map(p=>[p,a.filter(r=>hasP(r,p)).length]).sort((x,y)=>y[1]-x[1])[0]; const th=PHS6.map(p=>[p,a.filter(r=>hasH(r,p)).length]).sort((x,y)=>y[1]-x[1])[0];
-        const note={'시공 불량':'시공 표준·교육 보완','자재 결함':'자재 로트·배합 점검','외부 요인':'구조체 거동·타 공종 간섭','경년 열화':'재도장·보수 주기 설계','사용자 과실':'입주민 안내 (부담 판정과 무관)','기타':'분류 보완 필요'}[c];
+        const note={'시공 불량':'시공 표준·교육 보완','자재 결함':'자재 로트·배합 점검','외부 요인':'구조체 거동·타 공종 간섭','경년 열화':'재도장·보수 주기 설계','사용자 과실':'입주민 안내 (부담 판정과 무관)','시공범위 밖':'계약 범위 안내·추가 공사 영업','기타':'분류 보완 필요'}[c];
         return `<tr><td><b>${c}</b></td><td class="amt">${n}</td><td class="amt">${pct(n,czd.length)}</td><td>${tp[1]?tp[0]+' '+tp[1]+'건':'—'}</td><td>${th[1]?th[0]+' '+th[1]+'건':'—'}</td><td class="amt">${cost(c)!==null?won(cost(c)):'—'}</td><td class="cap">${note}</td></tr>`; }).join('')}
     </tbody></table></div>`;
 }
