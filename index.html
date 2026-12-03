@@ -1648,6 +1648,10 @@ function costRoute(sub){ if(sub==='ret'){ location.hash='#mat/ret'; return; } CF
 const PARTS6 = ['일반면','배수로','파라펫','드레인 주변','조인트','옥탑 벽체','기타'];
 const PHS6   = ['누수','물고임','들뜸','균열','박리','훼손','변색','오염','보강'];
 const CAUSES = ['시공 불량','자재 결함','외부 요인','경년 열화','사용자 과실','기타'];
+/* 하자 원인 여러 개 (2026-12-03) — czs 배열, cz는 첫 원인(이전 자료 호환) · 통계는 원인마다 1건씩 셈 */
+const czList = r => { const a=(r&&r.czs&&r.czs.length? r.czs : [r&&r.cz]).filter(Boolean); return [...new Set(a)]; };
+const czHas = (r,c) => czList(r).includes(c);
+const czTx = r => czList(r).join(' · ');
 const GONGS  = ['슬라브','슁글','금속기와','PVC','배수로','옥탑','우레탄','재도장','기타'];
 const DMGS   = ['세대 내부','방충망·창호','주차 차량','공용시설','기타'];
 const SEASON = m => m>=3&&m<=5?'봄':m>=6&&m<=8?'여름':m>=9&&m<=11?'가을':'겨울';
@@ -1774,7 +1778,7 @@ function recurGroups(rs){
 function aOverview(){
   const rs = anaRecs().filter(aIn);
   if(!rs.length) return aHead('개요','')+'<p class="empty card">해당 조건의 접수가 없습니다</p>';
-  const leak = rs.filter(r=>hasH(r,'누수')).length, czd = rs.filter(r=>r.cz), mdef = czd.filter(r=>r.cz==='자재 결함').length;
+  const leak = rs.filter(r=>hasH(r,'누수')).length, czd = rs.filter(r=>r.cz), mdef = czd.filter(r=>czHas(r,'자재 결함')).length;
   const rg = recurGroups(anaRecs(1).filter(aIn)), recN = rg.reduce((a,g)=>a+g.rec,0), dmgN = rs.filter(r=>r.dmg&&r.dmg.length).length;
   /* 신호 */
   const pc = cntBy(rs,r=>r.part+' · '+r.ph); const topPC = Object.entries(pc).sort((a,b)=>b[1]-a[1])[0];
@@ -1782,7 +1786,7 @@ function aOverview(){
   const sLeak = rs.filter(r=>r.se===topS[0]&&hasH(r,'누수')).length;
   const gr = GONGS.map(g=>{ const n=rs.filter(r=>hasG(r,g)).length, sn=gSites((nm,s)=>hasG(s,g)); return [g,n,sn?n/sn:0,sn]; }).filter(x=>x[3]>0&&x[1]>0).sort((a,b)=>b[1]-a[1]);
   const allEx = exposure(AF.gong?(nm,s)=>hasG(s,AF.gong):null), allRate = rs.length/(allEx||1);
-  const ycR = ys=>{ const a=czd.filter(r=>ys.includes(r.yr)); return {p:a.length?a.filter(r=>r.cz==='경년 열화').length/a.length:0,n:a.length}; }, yc=[ycR([1,2]),ycR([4,5])];
+  const ycR = ys=>{ const a=czd.filter(r=>ys.includes(r.yr)); return {p:a.length?a.filter(r=>czHas(r,'경년 열화')).length/a.length:0,n:a.length}; }, yc=[ycR([1,2]),ycR([4,5])];
   /* 월별 추이 */
   let bars;
   if(AF.period==='all'){ const ys=[...new Set(rs.map(r=>r.date.getFullYear()))].sort(); bars=ys.map(y=>({l:y+'년',v:rs.filter(r=>r.date.getFullYear()===y).length,cur:y===CY})); }
@@ -1828,7 +1832,7 @@ function aPart(){
     </div>
     <div class="card"><div class="ch"><h3>부위별 원인</h3><span class="cap">원인이 확정된 ${czd.length}건 · 부위마다 어떤 원인이 많은지 (행 기준 비중)</span></div>
       <table class="heat cz"><thead><tr><th></th>${CAUSES.map(c=>`<th>${c}</th>`).join('')}<th class="tot">건수</th><th class="tot">평균 처리비용(원)</th></tr></thead><tbody>
-      ${PARTS6.map(p=>{ const a=czd.filter(r=>hasP(r,p)); const ac=rs.filter(r=>hasP(r,p)&&r.st===7); return `<tr><th>${p}</th>${CAUSES.map(c=>{ const v=a.filter(r=>r.cz===c).length, t=a.length?v/a.length:0; return `<td style="${heatC(t*100,100)}" title="${p} · ${c} ${v}건 (${pct(v,a.length)})">${v?Math.round(t*100)+'%':''}</td>`; }).join('')}<td class="tot">${a.length}</td><td class="tot amt">${ac.length?won(Math.round(ac.reduce((x,r)=>x+r.cost,0)/ac.length/100)*100):'—'}</td></tr>`; }).join('')}
+      ${PARTS6.map(p=>{ const a=czd.filter(r=>hasP(r,p)); const ac=rs.filter(r=>hasP(r,p)&&r.st===7); return `<tr><th>${p}</th>${CAUSES.map(c=>{ const v=a.filter(r=>czHas(r,c)).length, t=a.length?v/a.length:0; return `<td style="${heatC(t*100,100)}" title="${p} · ${c} ${v}건 (${pct(v,a.length)})">${v?Math.round(t*100)+'%':''}</td>`; }).join('')}<td class="tot">${a.length}</td><td class="tot amt">${ac.length?won(Math.round(ac.reduce((x,r)=>x+r.cost,0)/ac.length/100)*100):'—'}</td></tr>`; }).join('')}
       </tbody></table>
       <p class="cap note">평균 처리비용 = 종결 건의 자재비(출고−회수) + 노임 + 복구비 평균 · 부담 주체와 관계없이 하자 한 건에 든 총비용</p>
     </div>`;
@@ -1863,7 +1867,7 @@ function aGong(){
   const rows = GONGS.map(g=>{ const a=rs.filter(r=>hasG(r,g)), sites=gSites((nm,s)=>hasG(s,g)), all=Object.values(SITES).filter(s=>hasG(s,g)).length;
     const czd=a.filter(r=>r.cz); const area=Object.values(SITES).filter(s=>hasG(s,g)).reduce((x,s)=>x+(s.area||0),0);
     const topPh = PHS6.map(h=>[h,a.filter(r=>hasH(r,h)).length]).sort((x,y)=>y[1]-x[1])[0];
-    return {g,n:a.length,sites,all,rate:sites?a.length/sites:0,hit:new Set(a.map(r=>r.site)).size,area,per:area?a.length/area*10000:0,mdef:czd.filter(r=>r.cz==='자재 결함').length,czd:czd.length,topPh,cost:a.filter(r=>r.st===7).reduce((x,r)=>x+r.cost,0),cn:a.filter(r=>r.st===7).length}; }).filter(r=>r.all);
+    return {g,n:a.length,sites,all,rate:sites?a.length/sites:0,hit:new Set(a.map(r=>r.site)).size,area,per:area?a.length/area*10000:0,mdef:czd.filter(r=>czHas(r,'자재 결함')).length,czd:czd.length,topPh,cost:a.filter(r=>r.st===7).reduce((x,r)=>x+r.cost,0),cn:a.filter(r=>r.st===7).length}; }).filter(r=>r.all);
   rows.sort((a,b)=>b.n-a.n||b.rate-a.rate);
   const mx = Math.max(...rows.map(r=>r.n),1);
   const P = v => (v*100).toFixed(0)+'%';
@@ -1883,14 +1887,14 @@ function aGong(){
 /* ── 5. 원인·연차 ── */
 function aCause(){
   const rs = anaRecs().filter(aIn), czd = rs.filter(r=>r.cz), pend = rs.filter(r=>!r.cz).length;
-  const cc = CAUSES.map(c=>[c,czd.filter(r=>r.cz===c).length]).sort((a,b)=>b[1]-a[1]);
+  const cc = CAUSES.map(c=>[c,czd.filter(r=>czHas(r,c)).length]).sort((a,b)=>b[1]-a[1]);
   const Y = [1,2,3,4,5].map(y=>{ const a=czd.filter(r=>r.yr===y); const ex=exposure((nm,s)=>true)/5; return {y,a,n:rs.filter(r=>r.yr===y).length}; });
   /* 연차별 노출 : 각 현장이 기간 중 y년차였던 연수 */
   const yEx = [1,2,3,4,5].map(y=>{ let t=0; const from = AF.period==='all'? null : new Date(AF.period+'-01-01'), to = AF.period==='all'||AF.period===String(CY)? TODAY : new Date(Number(AF.period)+1+'-01-01');
     Object.values(SITES).forEach(s=>{ if(AF.gong && !hasG(s,AF.gong)) return; if(!s.comp) return; const a=new Date(s.comp); a.setFullYear(a.getFullYear()+y-1); const b=new Date(s.comp); b.setFullYear(b.getFullYear()+y);
       const x=new Date(Math.max(a, from||a)), z=new Date(Math.min(b,to)); if(z>x) t+=(z-x)/(365.25*864e5); }); return t; });
   const yRate = Y.map((o,i)=>yEx[i]>=.5? o.n/yEx[i] : null), yMax=Math.max(...yRate.filter(v=>v!==null),.01);
-  const cost = c => { const a=rs.filter(r=>r.cz===c&&r.st===7); return a.length? Math.round(a.reduce((x,r)=>x+r.cost,0)/a.length/100)*100 : null; };
+  const cost = c => { const a=rs.filter(r=>czHas(r,c)&&r.st===7); return a.length? Math.round(a.reduce((x,r)=>x+r.cost,0)/a.length/100)*100 : null; };
   return aHead('원인·연차','원인은 4단계(보수 완료)에서 확정 · 사용자 과실은 원인으로만 기록하고 부담은 보증 기준을 따릅니다')
   + `<div class="g2c">
       <div class="card"><div class="ch"><h3>원인 분포</h3><span class="cap">확정 ${czd.length}건 · 미확정(3단계 이전) ${pend}건 제외</span></div>
@@ -1902,10 +1906,10 @@ function aCause(){
     </div>
     <div class="card"><div class="ch"><h3>연차 × 원인</h3><span class="cap">연차마다 원인 비중 (행 기준) · 시공 불량은 초기에, 경년 열화는 후반에 늘어나는지 확인</span></div>
       <table class="heat cz"><thead><tr><th></th>${CAUSES.map(c=>`<th>${c}</th>`).join('')}<th class="tot">확정 건수</th></tr></thead><tbody>
-      ${Y.map(o=>`<tr><th>${o.y}년차</th>${CAUSES.map(c=>{ const v=o.a.filter(r=>r.cz===c).length, t=o.a.length?v/o.a.length:0; return `<td style="${heatC(t*100,100)}" title="${o.y}년차 · ${c} ${v}건">${v?Math.round(t*100)+'%':''}</td>`; }).join('')}<td class="tot">${o.a.length}</td></tr>`).join('')}
+      ${Y.map(o=>`<tr><th>${o.y}년차</th>${CAUSES.map(c=>{ const v=o.a.filter(r=>czHas(r,c)).length, t=o.a.length?v/o.a.length:0; return `<td style="${heatC(t*100,100)}" title="${o.y}년차 · ${c} ${v}건">${v?Math.round(t*100)+'%':''}</td>`; }).join('')}<td class="tot">${o.a.length}</td></tr>`).join('')}
       </tbody></table></div>
     <div class="tcard"><table class="ct"><thead><tr><th>원인</th><th class="amt">건수</th><th class="amt">비중</th><th>주요 부위</th><th>주요 현상</th><th class="amt">건당 처리비용(원)</th><th>R&D 관점</th></tr></thead><tbody>
-      ${cc.map(([c,n])=>{ const a=czd.filter(r=>r.cz===c); const tp=PARTS6.map(p=>[p,a.filter(r=>hasP(r,p)).length]).sort((x,y)=>y[1]-x[1])[0]; const th=PHS6.map(p=>[p,a.filter(r=>hasH(r,p)).length]).sort((x,y)=>y[1]-x[1])[0];
+      ${cc.map(([c,n])=>{ const a=czd.filter(r=>czHas(r,c)); const tp=PARTS6.map(p=>[p,a.filter(r=>hasP(r,p)).length]).sort((x,y)=>y[1]-x[1])[0]; const th=PHS6.map(p=>[p,a.filter(r=>hasH(r,p)).length]).sort((x,y)=>y[1]-x[1])[0];
         const note={'시공 불량':'시공 표준·교육 보완','자재 결함':'자재 로트·배합 점검','외부 요인':'구조체 거동·타 공종 간섭','경년 열화':'재도장·보수 주기 설계','사용자 과실':'입주민 안내 (부담 판정과 무관)','기타':'분류 보완 필요'}[c];
         return `<tr><td><b>${c}</b></td><td class="amt">${n}</td><td class="amt">${pct(n,czd.length)}</td><td>${tp[1]?tp[0]+' '+tp[1]+'건':'—'}</td><td>${th[1]?th[0]+' '+th[1]+'건':'—'}</td><td class="amt">${cost(c)!==null?won(cost(c)):'—'}</td><td class="cap">${note}</td></tr>`; }).join('')}
     </tbody></table></div>`;
@@ -2325,7 +2329,7 @@ function allRecs(){
 }
 function anaRecs(all){
   return ITEMS.filter(i=>SITES[i.site] && (all || SITES[i.site].comp)).map(i=>{ const s=SITES[i.site], d=i.rcvAt;
-    return {id:i.id, site:i.site, date:d, part:partsOf(i)[0], parts:partsOf(i), ph:phsOf(i)[0], phs:phsOf(i), cz:i.cz||null, dmg:(i.dmg||[]).map(x=>x[0]), mat:0, lab:costParts(i).lab+costParts(i).etc, rst:costParts(i).rst, sh:i.sh||0, st:i.st, live:1,
+    return {id:i.id, site:i.site, date:d, part:partsOf(i)[0], parts:partsOf(i), ph:phsOf(i)[0], phs:phsOf(i), cz:i.cz||null, czs:czList(i), dmg:(i.dmg||[]).map(x=>x[0]), mat:0, lab:costParts(i).lab+costParts(i).etc, rst:costParts(i).rst, sh:i.sh||0, st:i.st, live:1,
       gong:s.gong, gongs:s.gongs, m:d.getMonth()+1, se:SEASON(d.getMonth()+1), yr:gYear(i.site,d), prevId:i.prevId||null, cost:costParts(i).lab+costParts(i).etc+costParts(i).rst}; });
 }
 
@@ -2415,8 +2419,8 @@ function detail(id){
         <p class="cap">입력하면 4단계 보수 완료로 자동으로 넘어갑니다 · 앞날짜로 적으면 그날 넘어갑니다</p></div>`:''}
       ${show([4])?`<div class="dsec"><h4>보수 결과</h4>
         <div class="field"><label>처리완료일</label><input type="date" class="inp" id="doneD" value="${it.doneAt||''}" style="min-width:0;width:180px"></div>
-        <div class="field"><label>하자 원인</label>
-          ${st<7?`<select class="sel" id="selCz"><option value="">선택</option>${CAUSES.map(c=>`<option ${it.cz===c?'selected':''}>${c}</option>`).join('')}</select>`:`<p>${esc(it.cz||'—')}</p>`}</div>
+        <div class="field"><label>하자 원인 <span class="cap">(여러 개 선택 가능)</span></label>
+          ${st<7?`<div class="ptg" id="czG">${CAUSES.map(c=>`<button type="button" data-cz="${c}" class="${czHas(it,c)?'on':''}">${c}</button>`).join('')}</div>`:`<p>${esc(czTx(it)||'—')}</p>`}</div>
         <div class="field"><label>2차 피해 ${it.dmg.length?`${it.dmg.length}건`:''}</label>
           ${it.dmg.length?`<ul class="dmg-list">${it.dmg.map((d,k)=>`<li><b>${esc(d[0])}</b> · ${esc(d[1])}${d[2]?` · 복구 ${esc(d[2])}`:''}${st<7?` <button class="lkb" data-deldmg="${k}">삭제</button>`:''}</li>`).join('')}</ul>`:'<p class="cap">없음</p>'}
           ${st<7?`<div class="dmgadd"><select class="sel" id="dT">${DMGS.map(d=>`<option>${d}</option>`).join('')}</select><input class="inp" id="dL" placeholder="위치 (예: 101동 1401호 천장)"><input class="inp" id="dF" placeholder="복구 내용 (예: 도배)"><button class="btn btn-line sm" id="dAdd">추가</button></div>`:''}
@@ -2537,7 +2541,9 @@ function detail(id){
   const pf=$('phFile'); if(pf) pf.onchange=()=>uploadPhotos(id, it.site, [...pf.files], PH_KIND);
 
   /* 원인 · 2차 피해 */
-  const cz=$('selCz'); if(cz) cz.onchange=()=>dbCase(id,{cz:cz.value||null},`원인 ${cz.value||'해제'}`);
+  drawer.querySelectorAll('#czG [data-cz]').forEach(b=>b.onclick=()=>{ const on=!b.classList.contains('on'); b.classList.toggle('on',on);
+    const a=CAUSES.filter(c=>drawer.querySelector(`#czG [data-cz="${c}"]`).classList.contains('on'));
+    dbCase(id,{czs:a, cz:a[0]||null},`원인 ${a.join('·')||'해제'}`); });
   const dmgObj = () => it.dmg.map(d=>({t:d[0],loc:d[1],fix:d[2]}));
   const da=$('dAdd'); if(da) da.onclick=()=>{ const t=$('dT').value, l=$('dL').value.trim(), f=$('dF').value.trim(); if(!l){ toast('피해 위치를 입력하세요'); return; }
     dbCase(id,{dmg:[...dmgObj(),{t,loc:l,fix:f}]},`2차 피해 추가 · ${t}`); };
@@ -2791,7 +2797,7 @@ function exportAll(){
   const wb=XLSX.utils.book_new();
   const add=(name,rows)=>XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.length?rows:[{'':'데이터 없음'}]), name);
   add('현장', Object.values(SITES).map(s=>({현장명:s.name, 업체명:s.co, ERP코드:s.code||'', 계약유형:s.ct||'', 준공일:s.comp, 보증기간:s.wy, 확정매출액:s.rev||'', 하자예산:s.budget||'', 집행:s.spent||'', 공종:s.gong||'', 면적:s.area||'', 시공소장:s.bld, 주소:s.addr||'', 보증기산기준:s.wStartBasis||'준공일', 보증기산일:wStartOf(s)||'', 보증만료일:wEndOf(s)?ymd(wEndOf(s)):'', 만료일수동:s.wEndManual?'Y':'', pourpay연결:s.pp?'Y':'', pourpay완료일:s.ppDone||'', 확인대기:s.wait?'Y':''})));
-  add('접수', ITEMS.map(i=>({접수번호:i.id, 현장:i.site, 접수일:ymd(i.rcvAt), 접수자:i.rc, 단계:`${i.st} ${STAGES[i.st]}`, 부위:partTx(i), 현상:phTx(i), 상세:i.txt||'', 연락자유형:(i.caller||{}).type||'', 연락자:(i.caller||{}).name||'', 연락처:(i.caller||{}).phone||'', 관리사무소연락처:(i.caller||{}).office||'', 처리완료일:i.doneAt||'', 진행내용:(i.notes||[]).slice().sort((a,b)=>(a.d||'').localeCompare(b.d||'')).map(n=>`${n.d} ${n.txt}`).join('\n'), 처리소장:hdTx(i), 원인:i.cz||'', 부담:i.b?i.b[0]:'', 근거:i.b?i.b[1]:'', 조정사유:i.b&&i.b[2]||'', 일당:i.labRate||'', 시공인원:i.labCnt||'', 노임:i.lab||0, 복구비:costParts(i).rst, 기타경비:costParts(i).etc, 기타항목:extrasOf(i).map(e=>`${e.t==='기타'?e.name:e.t} ${e.amt}${e.our?'(당사지급)':''}${e.rcpt&&e.rcpt.length?' 영수증'+e.rcpt.length:''}`).join('; '), 당사지급:ourPay(i), 시공사몫:i.sh||0, 기안번호:i.draftNo||'', 지급일:i.paidAt?ymd(i.paidAt):'', '2차피해':(i.dmg||[]).map(d=>d.join('/')).join('; '), 사진수:(i.photos||[]).length, 확약서:pledgeLbl(i), 확약서발송일:(i.pledge||{}).sentAt||'', 확약서서명일:(i.pledge||{}).signedAt||'', 확약서서명본:pledgeFiles(i).length})));
+  add('접수', ITEMS.map(i=>({접수번호:i.id, 현장:i.site, 접수일:ymd(i.rcvAt), 접수자:i.rc, 단계:`${i.st} ${STAGES[i.st]}`, 부위:partTx(i), 현상:phTx(i), 상세:i.txt||'', 연락자유형:(i.caller||{}).type||'', 연락자:(i.caller||{}).name||'', 연락처:(i.caller||{}).phone||'', 관리사무소연락처:(i.caller||{}).office||'', 처리완료일:i.doneAt||'', 진행내용:(i.notes||[]).slice().sort((a,b)=>(a.d||'').localeCompare(b.d||'')).map(n=>`${n.d} ${n.txt}`).join('\n'), 처리소장:hdTx(i), 원인:czTx(i), 부담:i.b?i.b[0]:'', 근거:i.b?i.b[1]:'', 조정사유:i.b&&i.b[2]||'', 일당:i.labRate||'', 시공인원:i.labCnt||'', 노임:i.lab||0, 복구비:costParts(i).rst, 기타경비:costParts(i).etc, 기타항목:extrasOf(i).map(e=>`${e.t==='기타'?e.name:e.t} ${e.amt}${e.our?'(당사지급)':''}${e.rcpt&&e.rcpt.length?' 영수증'+e.rcpt.length:''}`).join('; '), 당사지급:ourPay(i), 시공사몫:i.sh||0, 기안번호:i.draftNo||'', 지급일:i.paidAt?ymd(i.paidAt):'', '2차피해':(i.dmg||[]).map(d=>d.join('/')).join('; '), 사진수:(i.photos||[]).length, 확약서:pledgeLbl(i), 확약서발송일:(i.pledge||{}).sentAt||'', 확약서서명일:(i.pledge||{}).signedAt||'', 확약서서명본:pledgeFiles(i).length})));
   add('자재출고', MATS.map(m=>({일자:ymd(m.date), 현장:m.site, 품목:m.item, 단위:m.unit, 수량:m.qty, 금액:m.amt})));
   add('과거노임', HIST.filter(h=>h.lab).map(h=>({지급일:ymd(h.date), 현장:h.site, 노임:h.lab})));
   add('소장명부', allMgrs().map(m=>({이름:m.name, 연락처:m.phone||'', 상호:m.bizName||'', 사업자등록번호:m.bizNumber||'', 사업장주소:m.bizAddress||'', 출처:m.src==='pp'?'pour-pay':'직접 등록'})));
@@ -3577,7 +3583,7 @@ const phTx = it => phsOf(it).join(', ');
 /* 상세 화면 한 줄 요약 (모든 단계 공통) */
 function sumLine(it, s){
   const b = it.b && it.b[0]!=='부담 미정' ? it.b[0] : '부담 미정', bl=s?bldsOf(s).join(', '):'';   /* 연락자 → 업체·시공소장 (2026-11-01) */
-  return `<div class="sumline"><span><em>부위·현상</em>${esc(partTx(it))} · ${esc(phTx(it))}</span>${s&&s.co?`<span><em>업체</em>${esc(s.co)}</span>`:''}<span><em>시공소장</em>${esc(bl||'—')}</span><span><em>처리소장</em>${esc(hdTx(it)||'미배정')}</span><span><em>부담</em>${esc(b)}</span>${it.visitAt&&it.st<4?`<span><em>방문 예정</em>${it.visitAt.slice(5).replace('-','.')}</span>`:''}${it.doneAt?`<span><em>처리완료</em>${it.doneAt.replace(/-/g,'.')}</span>`:''}${it.cz&&it.st>4?`<span><em>원인</em>${esc(it.cz)}</span>`:''}</div>`;
+  return `<div class="sumline"><span><em>부위·현상</em>${esc(partTx(it))} · ${esc(phTx(it))}</span>${s&&s.co?`<span><em>업체</em>${esc(s.co)}</span>`:''}<span><em>시공소장</em>${esc(bl||'—')}</span><span><em>처리소장</em>${esc(hdTx(it)||'미배정')}</span><span><em>부담</em>${esc(b)}</span>${it.visitAt&&it.st<4?`<span><em>방문 예정</em>${it.visitAt.slice(5).replace('-','.')}</span>`:''}${it.doneAt?`<span><em>처리완료</em>${it.doneAt.replace(/-/g,'.')}</span>`:''}${it.cz&&it.st>4?`<span><em>원인</em>${esc(czTx(it))}</span>`:''}</div>`;
 }
 /* 5단계 비용 확인 — 대금관리자 확인용 요약 (입력 없음) */
 function costCheck(it, s){
@@ -3586,7 +3592,7 @@ function costCheck(it, s){
   const row=(k,v,cls='')=>`<tr class="${cls}"><td>${k}</td><td class="amt">${v}</td></tr>`;
   return `<div class="dsec"><h4>비용 확인 <span class="cap" style="font-weight:400">영업이 입력한 내용 · 확인 후 6단계 기안으로 넘깁니다</span></h4>
     <dl class="kv"><dt>처리완료일</dt><dd>${it.doneAt?it.doneAt.replace(/-/g,'.'):'<b style="color:var(--warn-tx)">미입력</b>'}</dd>
-    <dt>처리소장</dt><dd>${esc(hdTx(it)||'미배정')}</dd><dt>하자 원인</dt><dd>${esc(it.cz||'미입력')}</dd>
+    <dt>처리소장</dt><dd>${esc(hdTx(it)||'미배정')}</dd><dt>하자 원인</dt><dd>${esc(czTx(it)||'미입력')}</dd>
     <dt>부담 판정</dt><dd>${it.b&&it.b[0]!=='부담 미정'?esc(it.b[0])+(it.b[1]==='조정'?` <span class="cap">(조정 · ${esc(it.b[2]||'')}${it.b[2]==='기타'&&it.adjNote?' — '+esc(it.adjNote):''})</span>`:'')+(it.b[0]==='당사 대납'?subTag(it):''):'<b style="color:var(--warn-tx)">미판정</b>'}</dd>
     <dt>2차 피해</dt><dd>${it.dmg.length?it.dmg.length+'건':'없음'}</dd></dl>
     <table class="ct cchk"><tbody>
