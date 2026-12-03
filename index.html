@@ -1651,7 +1651,7 @@ const CAUSES = ['시공 불량','자재 결함','외부 요인','경년 열화',
 /* 하자 원인 여러 개 (2026-12-03) — czs 배열, cz는 첫 원인(이전 자료 호환) · 통계는 원인마다 1건씩 셈 */
 const czList = r => { const a=(r&&r.czs&&r.czs.length? r.czs : [r&&r.cz]).filter(Boolean); return [...new Set(a)]; };
 const czHas = (r,c) => czList(r).includes(c);
-const czTx = r => czList(r).join(' · ');
+const czTx = r => czList(r).map(c=>c==='기타'&&r.czNote?`기타(${r.czNote})`:c).join(' · ');
 const GONGS  = ['슬라브','슁글','금속기와','PVC','배수로','옥탑','우레탄','재도장','기타'];
 const DMGS   = ['세대 내부','방충망·창호','주차 차량','공용시설','기타'];
 const SEASON = m => m>=3&&m<=5?'봄':m>=6&&m<=8?'여름':m>=9&&m<=11?'가을':'겨울';
@@ -2420,7 +2420,7 @@ function detail(id){
       ${show([4])?`<div class="dsec"><h4>보수 결과</h4>
         <div class="field"><label>처리완료일</label><input type="date" class="inp" id="doneD" value="${it.doneAt||''}" style="min-width:0;width:180px"></div>
         <div class="field"><label>하자 원인 <span class="cap">(여러 개 선택 가능)</span></label>
-          ${st<7?`<div class="ptg" id="czG">${CAUSES.map(c=>`<button type="button" data-cz="${c}" class="${czHas(it,c)?'on':''}">${c}</button>`).join('')}</div>`:`<p>${esc(czTx(it)||'—')}</p>`}</div>
+          ${st<7?`<div class="ptg" id="czG">${CAUSES.map(c=>`<button type="button" data-cz="${c}" class="${czHas(it,c)?'on':''}">${c}</button>`).join('')}</div><input class="inp" id="czNote" placeholder="기타 원인 내용 (예: 인접 공사로 인한 손상)" value="${esc(it.czNote||'')}" style="margin-top:8px" ${czHas(it,'기타')?'':'hidden'}>`:`<p>${esc(czTx(it)||'—')}</p>`}</div>
         <div class="field"><label>2차 피해 ${it.dmg.length?`${it.dmg.length}건`:''}</label>
           ${it.dmg.length?`<ul class="dmg-list">${it.dmg.map((d,k)=>`<li><b>${esc(d[0])}</b> · ${esc(d[1])}${d[2]?` · 복구 ${esc(d[2])}`:''}${st<7?` <button class="lkb" data-deldmg="${k}">삭제</button>`:''}</li>`).join('')}</ul>`:'<p class="cap">없음</p>'}
           ${st<7?`<div class="dmgadd"><select class="sel" id="dT">${DMGS.map(d=>`<option>${d}</option>`).join('')}</select><input class="inp" id="dL" placeholder="위치 (예: 101동 1401호 천장)"><input class="inp" id="dF" placeholder="복구 내용 (예: 도배)"><button class="btn btn-line sm" id="dAdd">추가</button></div>`:''}
@@ -2543,7 +2543,9 @@ function detail(id){
   /* 원인 · 2차 피해 */
   drawer.querySelectorAll('#czG [data-cz]').forEach(b=>b.onclick=()=>{ const on=!b.classList.contains('on'); b.classList.toggle('on',on);
     const a=CAUSES.filter(c=>drawer.querySelector(`#czG [data-cz="${c}"]`).classList.contains('on'));
+    const n=$('czNote'); if(n){ n.hidden=!a.includes('기타'); if(on&&b.dataset.cz==='기타') n.focus({preventScroll:true}); }
     dbCase(id,{czs:a, cz:a[0]||null},`원인 ${a.join('·')||'해제'}`); });
+  { const n=$('czNote'); if(n) n.onchange=()=>{ const v=n.value.trim(); if((it.czNote||'')===v) return; it.czNote=v||null; dbCase(id,{czNote:v||null}, v?`기타 원인 내용 · ${v.slice(0,40)}`:'기타 원인 내용 삭제'); }; }
   const dmgObj = () => it.dmg.map(d=>({t:d[0],loc:d[1],fix:d[2]}));
   const da=$('dAdd'); if(da) da.onclick=()=>{ const t=$('dT').value, l=$('dL').value.trim(), f=$('dF').value.trim(); if(!l){ toast('피해 위치를 입력하세요'); return; }
     dbCase(id,{dmg:[...dmgObj(),{t,loc:l,fix:f}]},`2차 피해 추가 · ${t}`); };
@@ -5009,7 +5011,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .bxc.on .bxt::before{content:'✓';color:var(--sky,#1a8cf0)}
 .bxc small{font-size:12px;color:#5d7a99;line-height:1.45}
 .bxadj{padding:12px 14px;border-radius:12px;background:#f7f9fc;border:1px dashed #cfdbe8;display:flex;flex-direction:column;gap:8px}
-.bxadj[hidden],.bxtw[hidden],.bxsw[hidden],.swnote[hidden]{display:none}
+.bxadj[hidden],.bxtw[hidden],.bxsw[hidden],.swnote[hidden],#czNote[hidden]{display:none}
 .hzb{display:inline-block;margin-left:6px;font-size:11.5px;font-weight:700;color:#a35a00;background:#fff1e0;border-radius:999px;padding:1px 8px;vertical-align:1px;white-space:nowrap}
 .bxsw{padding:12px 14px;border-radius:12px;background:#f7f4ff;border:1px solid #ddd3fb;display:flex;flex-direction:column;gap:8px}
 .bxsw .bxh{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.bxsw .bxh span{font-weight:500;color:#7a86a0}
