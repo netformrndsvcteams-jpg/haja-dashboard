@@ -2241,7 +2241,7 @@ function _rebuild(){
   setSync(all ? `저장됨 · ${hhmm(new Date())}${orphan?` · 현장 없는 접수 ${orphan}건`:''}` : '불러오는 중…', all?'ok':'');
   setupNotice();
   rerender();
-  if(all) autoAdv();
+  if(all){ hdFill(); autoAdv(); }
 }
 function rerender(){
   const t=(location.hash||'#work').slice(1).split('/')[0];
@@ -2287,6 +2287,16 @@ function autoMove(x){
   AUTO_DONE.add(x.it.id+'>'+x.to);
   return dbCase(x.it.id,{st:x.to, stAt:iso(), ...(x.to>=4&&!x.it.doneAt?{doneAt:ymd(TODAY)}:{}), autoHold:null},
     `${x.it.st}→${x.to}단계 ${STAGES[x.to]} (자동 · ${x.why})`).catch(()=>{});
+}
+// 처리소장이 비어 있는 진행 중 건 → 시공소장으로 채움 (다른 소장이 처리하면 그때 바꿈)
+const HD_DONE = new Set();
+function hdFill(){
+  if(!DB) return;
+  ITEMS.filter(it=>it.st>=1 && it.st<=6 && !hdsOf(it).length && !/^HA-0000-/.test(it.id) && !HD_DONE.has(it.id)).forEach(it=>{
+    const B = bldsOf(SITES[it.site]); if(!B.length) return;
+    HD_DONE.add(it.id); it.hd=B[0]; it.hds=B.length>1?B:null;
+    dbCase(it.id, {hd:B[0], hds:B.length>1?B:null}, '처리소장 시공소장으로 자동 지정');
+  });
 }
 function autoAdv(){
   if(!DB) return;
@@ -2696,7 +2706,8 @@ async function submitIntake(){
     const files=[...(intake.files||[])];
     const id = await nextId(), now=iso(), rcvAt = rcvD===ymd(TODAY)? now : new Date(rcvD+'T09:00:00').toISOString();
     const rp = autoPrev(site, {parts, phs, txt:document.getElementById('iTxt').value});   // 재발은 부위·현상으로 자동 판정 (안내만 · 저장하지 않음)
-    await DB.collection('cases').doc(id).set({site, rc:intake.rc, st:1, rcvAt, stAt:rcvAt, src:'PC', caller, notes:[],
+    const hB = intake.quick ? document.getElementById('qBld').value.split(/\s*,\s*/).filter(Boolean) : bldsOf(SITES[site]);   // 처리소장 기본값 = 시공소장
+    await DB.collection('cases').doc(id).set({site, rc:intake.rc, st:1, rcvAt, stAt:rcvAt, src:'PC', caller, notes:[], hd:hB[0]||null, hds:hB.length>1?hB:null,
       part:parts[0], parts, partNote:(parts.includes('기타')?(document.getElementById('iPartN')||{}).value||'':'').trim(), ph:phs[0], phs, txt:document.getElementById('iTxt').value.trim(),
       dmg:[], photos:[], unseen:false, createdAt:now, log:[{at:now, by:intake.rc, msg:'접수 등록 (PC)'+(rcvD!==ymd(TODAY)?` · 접수일 ${rcvD}`:'')}]});
     jandiNew(id); closeDrawer(); F.stage=1; F.chip=null; toast(`${id} 접수 등록 · ${site}${rp?` · 재발(${rp}와 같은 내용)`:''}`);
