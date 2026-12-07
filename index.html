@@ -651,6 +651,11 @@ a.card.clk:hover{border-color:var(--sky-20)}
 .pgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
 .pgrid a{position:relative;display:block;aspect-ratio:1;border-radius:var(--r);overflow:hidden;background:var(--s2)}
 .pgrid img{width:100%;height:100%;object-fit:cover}
+.pcell{position:relative}
+.pck{position:absolute;left:4px;top:4px;z-index:2;width:30px;height:30px;display:grid;place-items:center;border-radius:8px;background:rgba(255,255,255,.85);cursor:pointer}
+.pck input{width:18px;height:18px;margin:0;cursor:pointer;accent-color:var(--blue,#1a9cff)}
+.pcell:has(input:checked) a{outline:3px solid var(--blue,#1a9cff);outline-offset:-3px}
+.pdl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}
 .pgrid a.pdf{background:#eef3f8 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='48'%3E%3Cpath d='M4 2h22l10 10v34H4z' fill='%23fff' stroke='%239aa6b4' stroke-width='2'/%3E%3C/svg%3E") center/34px no-repeat}
 .pgrid .pdfb{position:absolute;right:6px;top:6px;font-size:10.5px;font-weight:800;color:#fff;background:#d8452f;padding:1px 6px;border-radius:5px}
 .pvbox{position:fixed;inset:0;z-index:9999;background:rgba(10,22,38,.92);display:flex;align-items:center;justify-content:center}
@@ -2468,7 +2473,8 @@ function detail(id){
       </div>`:''}
 
       ${show([1,3,4])?`<div class="dsec" data-col="R"><h4>사진 <span class="cap" style="font-weight:400">${photos.length}장 · 자동 압축(긴 변 ${PHOTO_MAX}px)</span></h4>
-        ${photos.length?`<div class="pgrid">${photos.map(phTile).join('')}</div>`:'<p class="cap">아직 사진이 없습니다</p>'}
+        ${photos.some(p=>!p.pdf)?`<div class="pdl"><button class="btn btn-line sm" id="phAll">전체 선택</button><button class="btn btn-pri sm" id="phDl" disabled>선택한 사진 받기</button>${ITEMS.filter(i=>i.site===it.site&&(i.photos||[]).some(p=>!p.pdf)).length>1?`<button class="btn btn-ghost sm" id="phSite">이 현장 사진 모두 받기</button>`:''}</div>`:''}
+        ${photos.length?`<div class="pgrid" id="phGrid">${photos.map(p=>phTile(p,true)).join('')}</div>`:'<p class="cap">아직 사진이 없습니다</p>'}
         <div class="pup"><div class="seg sm">${kinds.map(k=>`<button class="${PH_KIND===k?'on':''}" data-kind="${k}">${k}</button>`).join('')}</div>
           <label class="btn btn-line sm">＋ 사진·PDF 추가<input type="file" id="phFile" accept="image/*,application/pdf" multiple hidden></label></div>
       </div>`:''}
@@ -2603,13 +2609,22 @@ function detail(id){
       reopens:[...(it.reopens||[]),{at, by, why, to}],
       notes:[...(it.notes||[]),{d:ymd(TODAY), txt:`[종결 해제 → ${to}단계] ${why}`, by, at}]},
       `종결 해제 → ${to}단계 ${STAGES[to]} · 사유: ${why}`); toast(`${id} 종결 해제 → ${to}단계`); };
+  const pg=$('phGrid'), pdl=$('phDl'), pal=$('phAll');
+  if(pg && pdl){ const boxes=()=>[...pg.querySelectorAll('.pck input')];
+    const upd=()=>{ const n=boxes().filter(b=>b.checked).length; pdl.disabled=!n; pdl.textContent=n?`선택한 사진 받기 (${n}장)`:'선택한 사진 받기'; if(pal) pal.textContent=n&&n===boxes().length?'선택 해제':'전체 선택'; };
+    pg.addEventListener('change', upd);
+    if(pal) pal.onclick=()=>{ const B=boxes(), on=!B.every(b=>b.checked); B.forEach(b=>b.checked=on); upd(); };
+    pdl.onclick=()=>{ const ids=new Set(boxes().filter(b=>b.checked).map(b=>b.dataset.pid));
+      phDownload([{it, dir:'', list:(it.photos||[]).filter(p=>ids.has(p.id))}], `${fnSafe(it.site)}_${it.id}_사진.zip`); }; }
+  const psb=$('phSite'); if(psb) psb.onclick=()=>dlSitePhotos(it.site);
   const dc=$('delCase'); if(dc) dc.onclick=async()=>{ if(!confirm(`${id} 접수를 삭제할까요?${st>=5?' 비용·판정'+(st>=6?'·기안·지급':'')+' 기록도 함께 지워집니다.':''} 되돌릴 수 없습니다.`)) return;
     await DB.collection('cases').doc(id).delete(); closeDrawer(); toast(`${id} 삭제`); };
   render();
 }
 
 /* ── 사진 크게 보기 — 한 장을 누르면 같은 묶음 안에서 좌우로 넘겨 봄 (2026-11-30) ── */
-function phTile(p){
+function phTile(p, sel){
+  if(sel===true && !p.pdf) return `<div class="pcell">${phTile(p)}<label class="pck" title="받을 사진 선택"><input type="checkbox" data-pid="${esc(p.id)}"></label></div>`;
   const cap = `${p.kind||''}${p.by?' · '+p.by:''}${p.at?' · '+fmtD(new Date(p.at)):''}`;
   return `<a href="https://drive.google.com/${p.pdf?`file/d/${p.id}/view`:`thumbnail?id=${p.id}&sz=w1600`}" target="_blank" rel="noopener" class="pva${p.pdf?' pdf':''}" data-pid="${esc(p.id)}" data-pdf="${p.pdf?1:''}" data-cap="${esc(cap)}" title="${esc(cap)}"><img src="https://drive.google.com/thumbnail?id=${p.id}&sz=w320" alt="" loading="lazy" onerror="this.remove()">${p.pdf?'<b class="pdfb">PDF</b>':''}<em>${esc(p.kind)}</em></a>`;
 }
@@ -2645,6 +2660,38 @@ document.addEventListener('click', e=>{
   e.preventDefault(); const g=[...a.closest('.pgrid').querySelectorAll('a.pva')];
   pvOpen(g.map(x=>({id:x.dataset.pid, pdf:!!x.dataset.pdf, cap:x.dataset.cap})), g.indexOf(a));
 });
+
+/* ── 사진 받기 — 체크한 사진(건) / 현장 전체 → 1장은 jpg, 여러 장은 zip (2026-12-08)
+   드라이브 썸네일 주소는 다른 사이트에서 내려받기가 막혀 lh3 주소로 받음(저장된 크기 그대로) · PDF는 제외 ── */
+const lhUrl = id => `https://lh3.googleusercontent.com/d/${id}=w2000`;
+let JSZIP_P = null;
+function loadZip(){ return JSZIP_P || (JSZIP_P = new Promise((res,rej)=>{ if(window.JSZip) return res(window.JSZip);
+  const sc=document.createElement('script'); sc.src='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+  sc.onload=()=>res(window.JSZip); sc.onerror=()=>{ JSZIP_P=null; rej(new Error('압축 도구를 불러오지 못했습니다')); }; document.head.appendChild(sc); })); }
+const fnSafe = t => String(t||'').replace(/[\\/:*?"<>|]+/g,'_').replace(/\s+/g,'_').slice(0,60);
+function saveBlob(bl, name){ const u=URL.createObjectURL(bl), a=document.createElement('a'); a.href=u; a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),5000); }
+async function phFetch(id){ const r=await fetch(lhUrl(id)); if(!r.ok) throw new Error('HTTP '+r.status); return r.blob(); }
+async function phDownload(groups, zipName){
+  const all = groups.flatMap(g=>(g.list||[]).filter(p=>!p.pdf).map(p=>({g,p})));
+  if(!all.length) return toast('받을 사진이 없습니다');
+  const cnt={}, nm=(g,p)=>{ const k=g.it.id+'|'+(p.kind||'사진'); cnt[k]=(cnt[k]||0)+1; return `${g.it.id}_${fnSafe(p.kind||'사진')}_${String(cnt[k]).padStart(2,'0')}.jpg`; };
+  try{
+    if(all.length===1){ toast('사진 받는 중…'); saveBlob(await phFetch(all[0].p.id), nm(all[0].g, all[0].p)); return toast('사진 1장 받음'); }
+    const JSZip = await loadZip(), z = new JSZip(); let ok=0, fail=0;
+    for(let i=0;i<all.length;i++){ const {g,p}=all[i]; toast(`사진 받는 중… ${i+1}/${all.length}`);
+      try{ const bl=await phFetch(p.id); (g.dir? z.folder(g.dir) : z).file(nm(g,p), bl); ok++; }catch(e){ fail++; } }
+    if(!ok) return toast('사진을 받지 못했습니다');
+    saveBlob(await z.generateAsync({type:'blob'}), zipName);
+    toast(`사진 ${ok}장 zip으로 받음${fail?` · ${fail}장 실패`:''}`);
+  }catch(e){ toast('사진 받기 실패 · '+e.message); }
+}
+function dlSitePhotos(site){
+  const cs = ITEMS.filter(i=>i.site===site && (i.photos||[]).some(p=>!p.pdf)).sort((a,b)=>before(a,b)?-1:1);
+  const n = cs.reduce((a,i)=>a+i.photos.filter(p=>!p.pdf).length,0);
+  if(!n) return toast('이 현장에 받을 사진이 없습니다');
+  if(!confirm(`「${site}」 접수 ${cs.length}건의 사진 ${n}장을 zip 하나로 받을까요?\n(접수번호별 폴더로 나눔 · PDF 제외)`)) return;
+  phDownload(cs.map(it=>({it, dir:`${it.id}_${fnSafe(partTx(it)||'부위 미입력')}`, list:it.photos})), `${fnSafe(site)}_하자사진_${ymd(TODAY)}.zip`);
+}
 
 /* ── 사진 업로드 (압축 → 드라이브) ── */
 async function compressImg(file){
@@ -3184,7 +3231,7 @@ function openSiteForm(nm, formal){
         <input class="inp" type="date" id="fWe" value="${s.wEndManual&&s.wEnd?s.wEnd:''}" oninput="calcBudget()"><p class="cap" style="margin-top:6px">자동 계산 = 기산일 + 보증기간 − 1일 · 계약서·증권에 만료일이 따로 적혀 있으면 「직접 수정」</p></div>
       <div class="confirm" id="bud"></div>
     </div></div>
-    <div class="df">${mode!=='new'?`<button class="btn btn-ghost" style="color:var(--red,#d93a3a)" onclick="delSite('${esc(nm).replace(/'/g,"\\'")}')">현장 삭제</button><span style="flex:1"></span>`:''}<button class="btn btn-ghost" onclick="closeDrawer()">취소</button><button class="btn btn-pri" onclick="saveSite('${mode}')">${mode==='formal'?'정식 등록':mode==='new'?'등록':'저장'}</button></div>`);
+    <div class="df">${mode!=='new'&&ITEMS.some(i=>i.site===nm&&(i.photos||[]).some(p=>!p.pdf))?`<button class="btn btn-line" onclick="dlSitePhotos('${esc(nm).replace(/'/g,"\\'")}')">이 현장 사진 모두 받기</button>`:''}${mode!=='new'?`<button class="btn btn-ghost" style="color:var(--red,#d93a3a)" onclick="delSite('${esc(nm).replace(/'/g,"\\'")}')">현장 삭제</button><span style="flex:1"></span>`:''}<button class="btn btn-ghost" onclick="closeDrawer()">취소</button><button class="btn btn-pri" onclick="saveSite('${mode}')">${mode==='formal'?'정식 등록':mode==='new'?'등록':'저장'}</button></div>`);
   calcBudget(); if(mode==='new') document.getElementById('fNm').focus();
 }
 function formW(){
