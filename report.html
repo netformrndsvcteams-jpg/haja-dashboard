@@ -126,7 +126,7 @@ const allOk  = () => R.spots.length && R.spots.every(p=>p.st.length===1&&p.st[0]
 const myPh   = () => (C.photos||[]).filter(p=>p.rep);
 const lst = (v,e) => (Array.isArray(v)?v:(v?[v]:[])).map(x=>x==='기타'?`기타(${e||''})`:x);
 const matTx = p => p.mats.includes('사용 안 함')?'자재 없음':p.mats.map(m=>m==='기타'?(p.matE||'기타'):m).join(', ');
-const sumTx = p => [lst(p.st,p.stE).join('·'), lst(p.cz,p.czE).join('·'), lst(p.fx,p.fxE).join(''), p.fx&&p.fx!=='점검만'?matTx(p):'', p.memo].filter(Boolean).join(' · ');
+const sumTx = p => [p.memo, lst(p.st,p.stE).join('·'), lst(p.cz,p.czE).join('·'), lst(p.fx,p.fxE).join(''), p.fx&&p.fx!=='점검만'?matTx(p):''].filter(Boolean).join(' · ');
 
 function render(){
   const recv = `<b>${esc([...(C.parts||[C.part]).filter(Boolean)].join(', '))} · ${esc([...(C.phs||[C.ph]).filter(Boolean)].join(', '))}</b>${C.txt?'\n'+esc(String(C.txt).split('[기존 하자위치]')[0].trim()):''}`;
@@ -171,7 +171,7 @@ function render(){
   drawSpots(); bind();
 }
 
-const bar = st => `<div class="wzs">${[0,1,2,3,4].map(x=>`<i class="${x<=st?'on':''}"></i>`).join('')}</div>`;
+const bar = st => `<div class="wzs">${[0,1,2,3].map(x=>`<i class="${x<=st?'on':''}"></i>`).join('')}</div>`;
 const nav = (next, first) => `<div class="nav">${first?'<span></span>':'<button class="btn line" data-back>← 이전</button>'}<button class="btn" data-${next}>${next==='fin'?'완료':'다음'}</button></div>`;
 const KEY = ['st','cz','fx'], EKEY = ['stE','czE','fxE'];
 function drawSpots(){
@@ -182,6 +182,7 @@ function drawSpots(){
         body = `<div class="wzb">${bar(p.step)}${p.step===0?`<input id="spN" value="${esc(p.name)}" placeholder="부위 이름" style="margin-bottom:10px">`:''}<p class="wzq">${q} ${multi?'<span class="cap">여러 개 선택 가능</span>':''}</p>
           <div class="wzo">${[...opts,'기타'].map(o=>`<button data-o="${o}" class="${has(o)?'on':''}">${multi?'<i class="ck"></i>':''}${o==='기타'?'기타 — 직접 적기':o}</button>`).join('')}</div>
           ${has('기타')?`<input id="etc" style="margin-top:8px" value="${esc(p[EKEY[p.step]])}" placeholder="직접 적어 주세요">`:''}
+          ${p.step===0?`<p class="gl">위치·범위 <span class="cap">선택</span></p><input id="memo" value="${esc(p.memo)}" placeholder="예) 북측 슁글 6장 · 103동 드레인 주변 2㎡">`:''}
           ${multi||has('기타')?nav('nx',p.step===0):(p.step?'<button class="wzback" data-back>← 이전 질문</button>':'')}</div>`; }
       else if(p.step===3){
         body = `<div class="wzb">${bar(3)}<p class="wzq">어떻게 고치셨나요? <span class="req">필수</span></p>
@@ -189,16 +190,14 @@ function drawSpots(){
           <p class="gl">사용 자재 <span class="cap">여러 개 선택 · 수량은 안 적어도 돼요</span></p>
           <div class="chips">${[...MATS,'기타','사용 안 함'].map(m=>`<button data-m="${m}" class="${p.mats.includes(m)?'on':''}">${m==='사용 안 함'?'자재 사용 안 함':m}</button>`).join('')}</div>
           ${p.mats.includes('기타')?`<input id="matE" style="margin-top:6px" value="${esc(p.matE)}" placeholder="자재 이름">`:''}
-          ${nav('nx')}</div>`; }
-      else body = `<div class="wzb">${bar(4)}<p class="wzq">본 상태·특이사항 <span class="cap">선택</span></p><input id="memo" value="${esc(p.memo)}" placeholder="예) 북측 6장 · 태풍 직후 발생">${nav('fin')}
-          ${R.spots.length>1?'<button class="wzback" data-del style="color:var(--red)">이 부위 지우기</button>':''}</div>`;
+          ${nav('fin')}</div>`; }
     }
     return `<div class="wz${done&&!isOpen?' done':''}"><div class="wzh" data-open="${k}"><b>부위 ${NUMS[k]} ${esc(p.name)}</b><span class="sum">${isOpen?'':done?esc(sumTx(p)):esc(p.src)}</span><span class="cap">${isOpen?'':done?'고치기':p.step?'이어서':'시작'}</span></div>${body}</div>`; }).join('');
 }
 function keep(){ const p=R.spots[open]; if(!p) return; const g=id=>document.getElementById(id);
   if(g('spN')) p.name=g('spN').value.trim()||p.name; if(g('etc')) p[EKEY[p.step]]=g('etc').value;
   if(g('how')) p.how=g('how').value; if(g('matE')) p.matE=g('matE').value; if(g('memo')) p.memo=g('memo').value; }
-const next = p => { p.step = (p.step===2&&p.fx==='점검만') ? 4 : p.step+1; };
+const next = p => { if(p.step===2&&p.fx==='점검만'){ p.step=5; open=-1; } else p.step++; };   // 점검만이면 보수 내용·자재 없이 완료
 function onSpot(e){
   const t=e.target.closest('button,[data-open]'); if(!t) return; const d=t.dataset; dirty=true;
   if(d.open!=null){ keep(); const k=+d.open; if(open===k) open=-1; else { open=k; if(R.spots[k].step>=5) R.spots[k].step=0; } }
@@ -213,8 +212,11 @@ function onSpot(e){
       else if(p.step===3){ if(!p.how.trim()){ document.getElementById('how').focus(); return toast('어떻게 고쳤는지 적어 주세요'); }
         if(!p.mats.length) return toast('자재를 고르거나 「자재 사용 안 함」을 눌러 주세요');
         if(p.mats.includes('기타')&&!p.matE.trim()){ document.getElementById('matE').focus(); return toast('자재 이름을 적어 주세요'); } p.step=4; } }
-    else if('back' in d){ p.step = (p.step===4&&p.fx==='점검만') ? 2 : Math.max(0,p.step-1); }
-    else if('fin' in d){ p.step=5; open=-1; }
+    else if('back' in d){ p.step = Math.max(0,p.step-1); }
+    else if('fin' in d){ if(!p.how.trim()){ document.getElementById('how').focus(); return toast('어떻게 고쳤는지 적어 주세요'); }
+      if(!p.mats.length) return toast('자재를 고르거나 「자재 사용 안 함」을 눌러 주세요');
+      if(p.mats.includes('기타')&&!p.matE.trim()){ document.getElementById('matE').focus(); return toast('자재 이름을 적어 주세요'); }
+      p.step=5; open=-1; }
     else if('del' in d){ if(!confirm(`부위 ${NUMS[open]} ${p.name}을(를) 지울까요?`)) return; R.spots.splice(open,1); open=-1; render(); return; }
   }
   drawSpots(); document.getElementById('noDef').hidden=!allOk();

@@ -2664,6 +2664,13 @@ document.addEventListener('click', e=>{
   pvOpen(g.map(x=>({id:x.dataset.pid, pdf:!!x.dataset.pdf, cap:x.dataset.cap})), g.indexOf(a));
 });
 
+document.head.insertAdjacentHTML('beforeend', `<style>
+.rptab{overflow-x:auto;margin-top:6px}.rptab table{width:100%;border-collapse:collapse;font-size:13px}
+.rptab th{position:static;background:none;box-shadow:none;font-size:12px;color:var(--ink3,#8a94a6);text-align:left;font-weight:600;padding:6px;border-bottom:1px solid var(--line)}
+.rptab td{padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}.rptab td.k{color:var(--ink2,#5b6470);white-space:nowrap}
+.rptab .sprow td{background:var(--sky-10)}.rpfin{display:flex;flex-wrap:wrap;gap:4px}.rpfin button{font-size:12px;padding:3px 9px}
+.rpfin button.hint:not(.on){border-color:var(--sky);color:var(--sky-d)}
+</style>`);
 /* ── 소장 레포트 (2026-12-09) — 처리소장이 링크(report.html?c=접수번호&t=토큰)로 열어 부위별 상태·원인 의견·보수·자재·사진을 제출
    cases.rep = {tok, by, st:'new'|'draft'|'sub'|'back'|'ok', sentAt, sentBy, n, savedAt, subAt, days[], spots[], dmg2, op, ok{say,who}, back{at,by,msg}}
    링크는 사람이 복사·문자로 보냄(자동 발송 없음) · 1단계: 링크 만들기·보내기·진행 상태 · 2단계에서 비교·최종 원인·반영 ── */
@@ -2684,10 +2691,28 @@ function repSec(it){
     <dt>보낸 기록</dt><dd>${r.sentAt?`${fmtD(new Date(r.sentAt))} ${hhmm(new Date(r.sentAt))} · ${esc(r.sentBy||'')}`:'<span class="cap">아직 보내지 않음</span>'}</dd>
     ${r.savedAt?`<dt>작성</dt><dd>임시 저장 ${r.n||0}회 · 마지막 ${fmtD(new Date(r.savedAt))} ${hhmm(new Date(r.savedAt))}${r.subAt?` · <b>제출 ${fmtD(new Date(r.subAt))}</b>`:''}</dd>`:''}</dl>
     <div class="pdl" style="margin-top:10px">${phone?`<a class="btn btn-pri sm" id="repSms" href="sms:${phone}?body=${encodeURIComponent(repMsg(it))}">문자로 보내기</a>`:''}<button class="btn btn-line sm" id="repCopy">안내문·링크 복사 (카톡용)</button><a class="btn btn-ghost sm" href="${esc(repUrl(it))}" target="_blank" rel="noopener">소장 화면 열어 보기</a>${(who&&r.by!==who)||r.st==='new'||!r.st?`<button class="btn btn-ghost sm" id="repRe">새 링크로 바꾸기</button>`:''}</div>`;
-  if(r.spots&&r.spots.length&&(r.st==='sub'||r.st==='ok'||r.st==='back'||r.st==='draft')){
-    const L=(v,e)=>(Array.isArray(v)?v:(v?[v]:[])).map(x=>x==='기타'?`기타(${e||''})`:x).join('·');
+  if(r.spots&&r.spots.length&&r.st!=='new'){
+    const L=(v,e)=>(Array.isArray(v)?v:(v?[v]:[])).map(x=>x==='기타'?`기타(${e||''})`:x).join(' · ');
     const mt=p=>(p.mats||[]).includes('사용 안 함')?'자재 없음':(p.mats||[]).map(x=>x==='기타'?(p.matE||'기타'):x).join(', ');
-    h += `<div class="cap" style="margin-top:12px">${r.st==='draft'?'작성 중인 내용 (아직 제출 전)':'제출 내용'} — 비교·최종 원인·반영은 다음 단계에서 추가</div><ol class="notes" style="margin-top:6px">${r.spots.map((p,k)=>`<li><b>${'①②③④⑤⑥⑦⑧⑨⑩'[k]} ${esc(p.name)}</b> · 상태 ${esc(L(p.st,p.stE))} · 원인 의견 ${esc(L(p.cz,p.czE))} · 보수 ${esc(L(p.fx,p.fxE))}${p.how?` — ${esc(p.how)}`:''}${p.fx&&p.fx!=='점검만'?` · 자재 ${esc(mt(p))}`:''}${p.memo?` · ${esc(p.memo)}`:''}</li>`).join('')}</ol>`;
+    const days=(r.days||[]).filter(d=>d.d).map(d=>d.d).sort(), last=days[days.length-1]||'', ppl=(r.days||[]).reduce((a,d)=>a+(parseFloat(String(d.p).replace(/[^0-9.]/g,''))||0),0);
+    const myPh=(it.photos||[]).filter(p=>p.rep), live=r.st==='sub', fin=r.fin||[];
+    const hint=c=>({'시공·자재':['시공 불량','자재 결함'],'외부·사용자':['외부 요인','사용자 과실'],'노후':['경년 열화'],'기타':['기타']})[c]||[];
+    const allOk=r.spots.every(p=>(p.st||[]).length===1&&p.st[0]==='이상 없음');
+    h += `<p class="cap" style="margin-top:12px">${r.st==='draft'?'작성 중인 내용 (아직 제출 전)':r.st==='back'?'보완 요청 후 소장님이 고치는 중':r.st==='ok'?`반영 완료 · ${r.okAt?fmtD(new Date(r.okAt)):''} ${esc(r.okBy||'')}`:'제출 내용 — 부위마다 최종 원인을 고른 뒤 반영'}</p>
+    ${r.st==='back'&&r.back?`<div class="alert warn" style="margin-top:6px"><b>보완 요청</b> · ${esc(r.back.msg||'')}</div>`:''}
+    <div class="rptab"><table><thead><tr><th style="width:92px">항목</th><th>소장 입력</th><th>${live?'최종 판단 · 지금 대시보드':'최종 원인'}</th></tr></thead><tbody>
+    <tr><td class="k">처리완료일</td><td>${last?`<b>${last.replace(/-/g,'.')}</b>`:'—'}</td><td>${it.doneAt?it.doneAt.replace(/-/g,'.'):'<span class="cap">비어 있음</span>'}</td></tr>
+    <tr><td class="k">투입</td><td>${days.length}일${ppl?` · 연 ${ppl}명`:''} <span class="cap">(참고)</span></td><td>—</td></tr>
+    <tr><td class="k">사진</td><td>${myPh.length}장 <span class="cap">${[...new Set(myPh.map(p=>p.kind))].join('·')}</span></td><td>전체 ${(it.photos||[]).length}장</td></tr>
+    ${r.spots.map((p,k)=>{ const H=new Set((p.cz||[]).flatMap(hint)), F=fin[k]||[];
+      return `<tr class="sprow"><td class="k">${'①②③④⑤⑥⑦⑧⑨⑩'[k]} ${esc(p.name)}</td><td>${p.memo?`<span class="cap">${esc(p.memo)}</span><br>`:''}상태 <b>${esc(L(p.st,p.stE))}</b><br>원인 의견 <b>${esc(L(p.cz,p.czE))}</b><br>보수 <b>${esc(L(p.fx,p.fxE))}</b>${p.how?` · ${esc(p.how)}`:''}${p.fx&&p.fx!=='점검만'?`<br>자재 ${esc(mt(p))}`:''}</td>
+        <td>${live?`<div class="ptg rpfin" data-k="${k}">${CAUSES.map(c=>`<button type="button" data-c="${c}" class="${F.includes(c)?'on':''}${H.has(c)?' hint':''}">${c}</button>`).join('')}</div>`:esc(F.join(' · ')||'—')}</td></tr>`; }).join('')}
+    <tr><td class="k">2차 피해</td><td>${esc(r.dmg2||'—')}</td><td>${(it.dmg||[]).length?`${it.dmg.length}건 등록`:'없음'}</td></tr>
+    ${r.op?`<tr><td class="k">소장 의견</td><td colspan="2">${esc(r.op)}</td></tr>`:''}
+    ${allOk&&r.ok&&r.ok.say?`<tr><td class="k">이상 없음 설명</td><td colspan="2">${esc(r.ok.say)} <span class="cap">· 설명 들은 사람 ${esc(r.ok.who||'')}</span></td></tr>`:''}
+    </tbody></table></div>`;
+    if(live) h += `<p class="cap" style="margin-top:6px">파란 테두리는 소장 의견에 해당하는 원인 · 부위마다 하나 이상 고르면 반영할 수 있어요${allOk?' · <b>모든 부위가 「이상 없음」</b>입니다 — 원인(외부 요인·시공범위 밖 등)을 고르고 반영하세요':''}</p>
+      <div class="pdl" style="margin-top:8px"><button class="btn btn-pri sm" id="repOk">반영${it.st<=3?' → 4단계 보수 완료':''}</button><button class="btn btn-line sm" id="repBack">보완 요청</button></div>`;
   }
   return h+'</div>';
 }
@@ -2700,6 +2725,26 @@ function bindRep(it){
     const by=hdsOf(it)[0]; dbCase(it.id, {rep:{tok:repTok(), by}}, `소장 레포트 링크 새로 만듦 · ${by}`); };
   const sent = how => dbCase(it.id, {rep:{sentAt:iso(), sentBy:ME()||''}}, `소장 레포트 링크 보냄 (${how}) · ${r.by||''}`);
   const sm=g('repSms'); if(sm) sm.addEventListener('click',()=>sent('문자'));
+  /* 2단계 — 부위별 최종 원인 고르기 · 반영 · 보완 요청 */
+  const FIN=(r.spots||[]).map((p,k)=>[...((r.fin||[])[k]||[])]);
+  drawer.querySelectorAll('.rpfin button').forEach(b=>b.onclick=()=>{ const k=+b.parentNode.dataset.k, c=b.dataset.c, L=FIN[k];
+    const x=L.indexOf(c); if(x>=0) L.splice(x,1); else L.push(c); b.classList.toggle('on', x<0); });
+  const ok=g('repOk'); if(ok) ok.onclick=()=>{
+    const miss=FIN.map((L,k)=>L.length?null:`${'①②③④⑤⑥⑦⑧⑨⑩'[k]} ${r.spots[k].name}`).filter(Boolean);
+    if(miss.length) return toast(`최종 원인을 고르지 않은 부위가 있어요 — ${miss.join(', ')}`);
+    const czs=CAUSES.filter(c=>FIN.some(L=>L.includes(c)));
+    const days=(r.days||[]).filter(d=>d.d).map(d=>d.d).sort(), last=days[days.length-1]||'';
+    const at=iso(), by=ME()||'';
+    const sum=r.spots.map((p,k)=>`${p.name}: ${(p.st||[]).join('·')} → ${FIN[k].join('·')}${p.how?` (${p.how})`:''}`).join(' / ');
+    const patch={czs, cz:czs[0]||null, rep:{st:'ok', fin:FIN.map(L=>L.slice()), okAt:at, okBy:by},
+      notes:[...(it.notes||[]), {d:ymd(TODAY), txt:`[소장 레포트 반영 · ${r.by||''}] ${sum}${r.dmg2==='2차 피해 있음'?' · 2차 피해 있음':''}`, by, at}]};
+    if(!it.doneAt && last) patch.doneAt=last;
+    if(it.st<=3){ patch.st=4; patch.stAt=at; if(!patch.doneAt && !it.doneAt) patch.doneAt=ymd(TODAY); }
+    const same=r.spots.filter((p,k)=>{ const H=new Set((p.cz||[]).flatMap(c=>({'시공·자재':['시공 불량','자재 결함'],'외부·사용자':['외부 요인','사용자 과실'],'노후':['경년 열화'],'기타':['기타']})[c]||[])); return FIN[k].every(c=>H.has(c)); }).length;
+    if(!confirm(`소장 레포트를 반영할까요?\n\n· 하자 원인: ${czs.join(', ')}\n${patch.doneAt?`· 처리완료일: ${patch.doneAt}\n`:''}${patch.st?'· 4단계 보수 완료로 넘어감\n':''}· 진행 내용에 레포트 요약 기록\n· 소장 의견과 같은 부위 ${same}/${r.spots.length}곳 (소장 원본은 따로 보관)`)) return;
+    dbCase(it.id, patch, `소장 레포트 반영 · 원인 ${czs.join(', ')}${patch.st?' · 3→4단계 보수 완료':''}`).then(()=>toast(`${it.id} 소장 레포트 반영`)); };
+  const bk=g('repBack'); if(bk) bk.onclick=()=>{ const msg=prompt('소장님께 보낼 보완 요청 내용을 적어 주세요\n(소장님 화면 맨 위에 보이고, 같은 링크로 다시 고칠 수 있어요)'); if(!msg||!msg.trim()) return;
+    dbCase(it.id, {rep:{st:'back', back:{at:iso(), by:ME()||'', msg:msg.trim()}}}, `소장 레포트 보완 요청 · ${msg.trim()}`).then(()=>toast('보완 요청을 기록했습니다 — 소장님께 같은 링크로 다시 알려 주세요')); };
   const cp=g('repCopy'); if(cp) cp.onclick=async()=>{ try{ await navigator.clipboard.writeText(repMsg(it)); toast('안내문과 링크를 복사했습니다 — 카톡에 붙여 넣어 보내 주세요'); sent('복사'); }
     catch(e){ prompt('아래 내용을 복사해 보내 주세요', repMsg(it)); sent('복사'); } };
 }
