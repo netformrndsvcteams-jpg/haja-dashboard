@@ -2420,6 +2420,8 @@ function detail(id){
         </dl>${st===2?'<p class="cap">처리소장과 방문예정일이 있으면 방문예정일 당일에 3단계 처리중으로 자동으로 넘어갑니다</p>':''}<div id="swapMsg"></div>
       </div>`:''}
 
+      ${(st>=2&&st<7)||(it.rep&&it.rep.tok)?repSec(it):''}
+
       ${show([1,2,3])||pledgeOpen(it)?pledgeSec(it):''}
 
       ${show([2,3,4])?`<div class="dsec" data-col="R" data-alt="L"><h4>진행 내용</h4>
@@ -2504,6 +2506,7 @@ function detail(id){
       else if(z==='당사') m.innerHTML=`<div class="alert">보증 ${yr}년차는 당사 책임 구간입니다. 처리소장에게 노임이 발생하며 당사 부담입니다.</div>`;
       else m.innerHTML=`<p class="cap" style="margin-top:10px">시공소장이 직접 처리 — 노임 없음, 시공소장 부담</p>`; };
     bindHdPicker(it); show(); }
+  bindRep(it);
   /* 방문 예정일 → 진행 내용 자동 기록 (2026-10-31) — 처음 입력·변경·취소를 바꿀 때마다 한 줄씩 남김(같은 날이어도 덮어쓰지 않음 · 잘못 넣은 줄은 진행 내용에서 삭제) */
   const va=$('visitAt'); if(va) va.onchange=()=>{ const cur=(ITEMS.find(i=>i.id===id)||it), old=cur.visitAt||'', nv=va.value||''; if(old===nv) return;
     const md=d=>d?d.slice(5).replace('-','.'):'', N=[...(cur.notes||[])];
@@ -2660,6 +2663,46 @@ document.addEventListener('click', e=>{
   e.preventDefault(); const g=[...a.closest('.pgrid').querySelectorAll('a.pva')];
   pvOpen(g.map(x=>({id:x.dataset.pid, pdf:!!x.dataset.pdf, cap:x.dataset.cap})), g.indexOf(a));
 });
+
+/* ── 소장 레포트 (2026-12-09) — 처리소장이 링크(report.html?c=접수번호&t=토큰)로 열어 부위별 상태·원인 의견·보수·자재·사진을 제출
+   cases.rep = {tok, by, st:'new'|'draft'|'sub'|'back'|'ok', sentAt, sentBy, n, savedAt, subAt, days[], spots[], dmg2, op, ok{say,who}, back{at,by,msg}}
+   링크는 사람이 복사·문자로 보냄(자동 발송 없음) · 1단계: 링크 만들기·보내기·진행 상태 · 2단계에서 비교·최종 원인·반영 ── */
+const REP_ST = {new:'작성 전', draft:'작성 중', sub:'제출됨 · 확인 대기', back:'보완 요청됨', ok:'반영 완료'};
+const repUrl = it => `${location.origin}${location.pathname.replace(/[^/]*$/,'')}report.html?c=${encodeURIComponent(it.id)}&t=${it.rep.tok}`;
+const repTok = () => Array.from(crypto.getRandomValues(new Uint8Array(9))).map(b=>'abcdefghjkmnpqrstuvwxyz23456789'[b%31]).join('');
+function repMsg(it){ const s=SITES[it.site]||{}; return `[넷폼 POUR CARE] ${it.rep.by||hdsOf(it)[0]||''} 소장님, ${it.site} 하자처리 레포트 작성 부탁드립니다.\n접수번호 ${it.id} · ${partTx(it)} ${phTx(it)}\n처리 후 아래 링크에서 부위별 상태·원인·보수 내용과 사진을 올려 주세요. (방문할 때마다 임시 저장 가능)\n${repUrl(it)}`; }
+function repSec(it){
+  const r=it.rep||{}, H=hdsOf(it), who=H[0]||'';
+  let h=`<div class="dsec" data-col="L"><h4>소장 레포트 ${r.tok?`<span class="tg ${r.st==='sub'?'tg-wait':''}">${REP_ST[r.st||'new']}</span>`:''}</h4>`;
+  if(!r.tok){
+    h += who ? `<p class="cap">처리소장 <b>${esc(who)}</b>에게 보낼 레포트 링크를 만듭니다. 소장님이 휴대폰으로 열어 부위별 상태·원인·보수와 사진을 직접 올립니다.</p><button class="btn btn-pri sm" id="repMk" style="margin-top:8px">레포트 링크 만들기</button>`
+             : `<p class="cap">처리소장을 먼저 정하면 레포트 링크를 만들 수 있습니다.</p>`;
+    return h+'</div>';
+  }
+  const m=mgrOf(r.by)||{}, phone=String(m.phone||'').replace(/[^0-9]/g,'');
+  h += `<dl class="kv"><dt>받는 사람</dt><dd>${esc(r.by||'')}${m.phone?` <span class="cap">${esc(m.phone)}</span>`:' <span class="cap">연락처 미등록</span>'}${who&&r.by!==who?` <span class="tg tg-swap">처리소장이 ${esc(who)}(으)로 바뀜</span>`:''}</dd>
+    <dt>보낸 기록</dt><dd>${r.sentAt?`${fmtD(new Date(r.sentAt))} ${hhmm(new Date(r.sentAt))} · ${esc(r.sentBy||'')}`:'<span class="cap">아직 보내지 않음</span>'}</dd>
+    ${r.savedAt?`<dt>작성</dt><dd>임시 저장 ${r.n||0}회 · 마지막 ${fmtD(new Date(r.savedAt))} ${hhmm(new Date(r.savedAt))}${r.subAt?` · <b>제출 ${fmtD(new Date(r.subAt))}</b>`:''}</dd>`:''}</dl>
+    <div class="pdl" style="margin-top:10px">${phone?`<a class="btn btn-pri sm" id="repSms" href="sms:${phone}?body=${encodeURIComponent(repMsg(it))}">문자로 보내기</a>`:''}<button class="btn btn-line sm" id="repCopy">안내문·링크 복사 (카톡용)</button><a class="btn btn-ghost sm" href="${esc(repUrl(it))}" target="_blank" rel="noopener">소장 화면 열어 보기</a>${(who&&r.by!==who)||r.st==='new'||!r.st?`<button class="btn btn-ghost sm" id="repRe">새 링크로 바꾸기</button>`:''}</div>`;
+  if(r.spots&&r.spots.length&&(r.st==='sub'||r.st==='ok'||r.st==='back'||r.st==='draft')){
+    const L=(v,e)=>(Array.isArray(v)?v:(v?[v]:[])).map(x=>x==='기타'?`기타(${e||''})`:x).join('·');
+    const mt=p=>(p.mats||[]).includes('사용 안 함')?'자재 없음':(p.mats||[]).map(x=>x==='기타'?(p.matE||'기타'):x).join(', ');
+    h += `<div class="cap" style="margin-top:12px">${r.st==='draft'?'작성 중인 내용 (아직 제출 전)':'제출 내용'} — 비교·최종 원인·반영은 다음 단계에서 추가</div><ol class="notes" style="margin-top:6px">${r.spots.map((p,k)=>`<li><b>${'①②③④⑤⑥⑦⑧⑨⑩'[k]} ${esc(p.name)}</b> · 상태 ${esc(L(p.st,p.stE))} · 원인 의견 ${esc(L(p.cz,p.czE))} · 보수 ${esc(L(p.fx,p.fxE))}${p.how?` — ${esc(p.how)}`:''}${p.fx&&p.fx!=='점검만'?` · 자재 ${esc(mt(p))}`:''}${p.memo?` · ${esc(p.memo)}`:''}</li>`).join('')}</ol>`;
+  }
+  return h+'</div>';
+}
+function bindRep(it){
+  const g=id=>document.getElementById(id), r=it.rep||{};
+  const mk=g('repMk'), re=g('repRe');
+  const make = why => { const by=hdsOf(it)[0]; dbCase(it.id, {rep:{tok:repTok(), by, st:'new', sentAt:null, sentBy:null}}, `소장 레포트 링크 ${why} · ${by}`); };
+  if(mk) mk.onclick=()=>make('생성');
+  if(re) re.onclick=()=>{ if(r.savedAt && !confirm('소장님이 작성 중인 내용은 그대로 두고 링크만 바꿉니다. 예전 링크는 더 이상 열리지 않습니다. 바꿀까요?')) return;
+    const by=hdsOf(it)[0]; dbCase(it.id, {rep:{tok:repTok(), by}}, `소장 레포트 링크 새로 만듦 · ${by}`); };
+  const sent = how => dbCase(it.id, {rep:{sentAt:iso(), sentBy:ME()||''}}, `소장 레포트 링크 보냄 (${how}) · ${r.by||''}`);
+  const sm=g('repSms'); if(sm) sm.addEventListener('click',()=>sent('문자'));
+  const cp=g('repCopy'); if(cp) cp.onclick=async()=>{ try{ await navigator.clipboard.writeText(repMsg(it)); toast('안내문과 링크를 복사했습니다 — 카톡에 붙여 넣어 보내 주세요'); sent('복사'); }
+    catch(e){ prompt('아래 내용을 복사해 보내 주세요', repMsg(it)); sent('복사'); } };
+}
 
 /* ── 사진 받기 — 체크한 사진(건) / 현장 전체 → 1장은 jpg, 여러 장은 zip (2026-12-08)
    드라이브 썸네일 주소는 다른 사이트에서 내려받기가 막혀 lh3 주소로 받음(저장된 크기 그대로) · PDF는 제외 ── */
