@@ -2674,6 +2674,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 /* ── 소장 레포트 (2026-12-09) — 처리소장이 링크(report.html?c=접수번호&t=토큰)로 열어 부위별 상태·원인 의견·보수·자재·사진을 제출
    cases.rep = {tok, by, st:'new'|'draft'|'sub'|'back'|'ok', sentAt, sentBy, n, savedAt, subAt, days[], spots[], dmg2, op, ok{say,who}, back{at,by,msg}}
    링크는 사람이 복사·문자로 보냄(자동 발송 없음) · 1단계: 링크 만들기·보내기·진행 상태 · 2단계에서 비교·최종 원인·반영 ── */
+const finOf = x => Array.isArray(x) ? x : (x&&x.c)||[];   // 부위별 최종 원인 {c:[...]} (배열 안 배열 저장 불가)
 const REP_ST = {new:'작성 전', draft:'작성 중', sub:'제출됨 · 확인 대기', back:'보완 요청됨', ok:'반영 완료'};
 const repUrl = it => `${location.origin}${location.pathname.replace(/[^/]*$/,'')}report.html?c=${encodeURIComponent(it.id)}&t=${it.rep.tok}`;
 const repTok = () => Array.from(crypto.getRandomValues(new Uint8Array(9))).map(b=>'abcdefghjkmnpqrstuvwxyz23456789'[b%31]).join('');
@@ -2695,7 +2696,7 @@ function repSec(it){
     const L=(v,e)=>(Array.isArray(v)?v:(v?[v]:[])).map(x=>x==='기타'?`기타(${e||''})`:x).join(' · ');
     const mt=p=>(p.mats||[]).includes('사용 안 함')?'자재 없음':(p.mats||[]).map(x=>x==='기타'?(p.matE||'기타'):x).join(', ');
     const days=(r.days||[]).filter(d=>d.d).map(d=>d.d).sort(), last=days[days.length-1]||'', ppl=(r.days||[]).reduce((a,d)=>a+(parseFloat(String(d.p).replace(/[^0-9.]/g,''))||0),0);
-    const myPh=(it.photos||[]).filter(p=>p.rep), live=r.st==='sub', fin=r.fin||[];
+    const myPh=(it.photos||[]).filter(p=>p.rep), live=r.st==='sub', fin=(r.fin||[]).map(finOf);
     const hint=c=>({'시공·자재':['시공 불량','자재 결함'],'외부·사용자':['외부 요인','사용자 과실'],'노후':['경년 열화'],'기타':['기타']})[c]||[];
     const allOk=r.spots.every(p=>(p.st||[]).length===1&&p.st[0]==='이상 없음');
     h += `<p class="cap" style="margin-top:12px">${r.st==='draft'?'작성 중인 내용 (아직 제출 전)':r.st==='back'?'보완 요청 후 소장님이 고치는 중':r.st==='ok'?`반영 완료 · ${r.okAt?fmtD(new Date(r.okAt)):''} ${esc(r.okBy||'')}`:'제출 내용 — 부위마다 최종 원인을 고른 뒤 반영'}</p>
@@ -2726,7 +2727,7 @@ function bindRep(it){
   const sent = how => dbCase(it.id, {rep:{sentAt:iso(), sentBy:ME()||''}}, `소장 레포트 링크 보냄 (${how}) · ${r.by||''}`);
   const sm=g('repSms'); if(sm) sm.addEventListener('click',()=>sent('문자'));
   /* 2단계 — 부위별 최종 원인 고르기 · 반영 · 보완 요청 */
-  const FIN=(r.spots||[]).map((p,k)=>[...((r.fin||[])[k]||[])]);
+  const FIN=(r.spots||[]).map((p,k)=>[...finOf((r.fin||[])[k])]);
   drawer.querySelectorAll('.rpfin button').forEach(b=>b.onclick=()=>{ const k=+b.parentNode.dataset.k, c=b.dataset.c, L=FIN[k];
     const x=L.indexOf(c); if(x>=0) L.splice(x,1); else L.push(c); b.classList.toggle('on', x<0); });
   const ok=g('repOk'); if(ok) ok.onclick=()=>{
@@ -2736,7 +2737,7 @@ function bindRep(it){
     const days=(r.days||[]).filter(d=>d.d).map(d=>d.d).sort(), last=days[days.length-1]||'';
     const at=iso(), by=ME()||'';
     const sum=r.spots.map((p,k)=>`${p.name}: ${(p.st||[]).join('·')} → ${FIN[k].join('·')}${p.how?` (${p.how})`:''}`).join(' / ');
-    const patch={czs, cz:czs[0]||null, rep:{st:'ok', fin:FIN.map(L=>L.slice()), okAt:at, okBy:by},
+    const patch={czs, cz:czs[0]||null, rep:{st:'ok', fin:FIN.map(L=>({c:L.slice()})), okAt:at, okBy:by},
       notes:[...(it.notes||[]), {d:ymd(TODAY), txt:`[소장 레포트 반영 · ${r.by||''}] ${sum}${r.dmg2==='2차 피해 있음'?' · 2차 피해 있음':''}`, by, at}]};
     if(!it.doneAt && last) patch.doneAt=last;
     if(it.st<=3){ patch.st=4; patch.stAt=at; if(!patch.doneAt && !it.doneAt) patch.doneAt=ymd(TODAY); }
