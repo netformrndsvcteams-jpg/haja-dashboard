@@ -2420,7 +2420,7 @@ function detail(id){
         </dl>${st===2?'<p class="cap">처리소장과 방문예정일이 있으면 방문예정일 당일에 3단계 처리중으로 자동으로 넘어갑니다</p>':''}<div id="swapMsg"></div>
       </div>`:''}
 
-      ${(st>=2&&st<7)||(it.rep&&it.rep.tok)?repSec(it):''}
+      ${REP_ON(it)&&((st>=2&&st<7)||(it.rep&&it.rep.tok))?repSec(it):''}
 
       ${show([1,2,3])||pledgeOpen(it)?pledgeSec(it):''}
 
@@ -2675,6 +2675,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
    cases.rep = {tok, by, st:'new'|'draft'|'sub'|'back'|'ok', sentAt, sentBy, n, savedAt, subAt, days[], spots[], dmg2, op, ok{say,who}, back{at,by,msg}}
    링크는 사람이 복사·문자로 보냄(자동 발송 없음) · 1단계: 링크 만들기·보내기·진행 상태 · 2단계에서 비교·최종 원인·반영 ── */
 const finOf = x => Array.isArray(x) ? x : (x&&x.c)||[];   // 부위별 최종 원인 {c:[...]} (배열 안 배열 저장 불가)
+const REP_ON = it => /^HA-0000-/.test(it.id);   // 시범 운영: 시험용 접수(HA-0000-…)에서만 「소장 레포트」 칸 표시 (2026-12-09 사용자 결정)
 const REP_ST = {new:'작성 전', draft:'작성 중', sub:'제출됨 · 확인 대기', back:'보완 요청됨', ok:'반영 완료'};
 const repUrl = it => `${location.origin}${location.pathname.replace(/[^/]*$/,'')}report.html?c=${encodeURIComponent(it.id)}&t=${it.rep.tok}`;
 const repTok = () => Array.from(crypto.getRandomValues(new Uint8Array(9))).map(b=>'abcdefghjkmnpqrstuvwxyz23456789'[b%31]).join('');
