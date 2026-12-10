@@ -2426,7 +2426,7 @@ function detail(id){
 
       ${show([2,3,4])?`<div class="dsec" data-col="R" data-alt="L"><h4>진행 내용</h4>
         <ol class="notes" id="nList">${notesLi(it.notes)}</ol>
-        <div class="noteadd"><input type="date" class="inp" id="nD" value="${ymd(TODAY)}"><textarea class="inp nta" id="nT" rows="1" placeholder="예: 박성은 소장님 10/7~9 3일간 투입 예정"></textarea><button class="btn btn-line sm" id="nAdd">추가</button></div><p class="cap" id="nStat" style="margin-top:6px">다 쓴 뒤 「추가」나 Enter를 누르면 저장됩니다</p>
+        <div class="noteadd"><input type="date" class="inp" id="nD" value="${ymd(TODAY)}"><textarea class="inp nta" id="nT" rows="1" placeholder="예: 박성은 소장님 10/7~9 3일간 투입 예정"></textarea><button class="btn btn-line sm" id="nAdd">추가</button></div><p class="cap" id="nStat" style="margin-top:6px">${matchMedia('(pointer:coarse)').matches?'다 쓴 뒤 「추가」를 누르면 저장됩니다':'다 쓴 뒤 「추가」나 Enter를 누르면 저장 · 줄바꿈은 Shift+Enter'}</p>
       </div>`:''}
 
       ${show([2,3,4])&&delayHtml(it)?`<div class="dsec" data-col="R" data-alt="L" style="padding-top:0">${delayHtml(it)}</div>`:''}
@@ -2548,9 +2548,11 @@ function detail(id){
       try{ await dbCase(id,{notes:a}, first?`진행 내용 추가 · ${d}`:null); it.notes=a; refreshNotes(it); if(ns) ns.textContent=`자동 저장됨 · ${hhmm(new Date())}`; }catch(e){} };
     /* 자동 저장 삭제 (2026-11-03 사용자 요청) — 생각하며 쓰는 중에 저장되지 않도록 「추가」·Enter를 눌렀을 때만 저장 */
     const fit=()=>{ nt.style.height='auto'; nt.style.height=nt.scrollHeight+2+'px'; };
-    nt.oninput=()=>{ fit(); if(ns) ns.textContent=nt.value.trim()?'아직 저장 전 · 「추가」나 Enter를 누르면 저장됩니다':'다 쓴 뒤 「추가」나 Enter를 누르면 저장됩니다'; };
+    nt.oninput=()=>{ fit(); if(ns) ns.textContent=(nt.value.trim()?'아직 저장 전 · ':'다 쓴 뒤 ')+(touch?'「추가」를 누르면 저장됩니다':'「추가」나 Enter를 누르면 저장 · 줄바꿈은 Shift+Enter'); };
     const next=async()=>{ if(!nt.value.trim()){ toast('진행 내용을 입력하세요'); nt.focus(); return; } await save(); nt.value=''; fit(); dAt=null; if(ns) ns.textContent=`저장됨 · ${hhmm(new Date())} · 다음 내용을 입력하세요`; nt.focus(); };
-    nt.onkeydown=e=>{ if(e.key==='Enter' && !e.isComposing){ e.preventDefault(); next(); } };
+    /* 줄바꿈 (2026-12-11 사용자 요청) — PC: Enter 저장 · Shift+Enter 줄바꿈 / 휴대폰: 키보드 줄바꿈 키는 줄바꿈, 저장은 「추가」 */
+    const touch=matchMedia('(pointer:coarse)').matches;
+    nt.onkeydown=e=>{ if(e.key==='Enter' && !e.isComposing && !e.shiftKey && !touch){ e.preventDefault(); next(); } };
     const na=$('nAdd'); if(na){ na.onmousedown=e=>e.preventDefault(); na.onclick=next; }
   }
   bindDelNotes(it);
