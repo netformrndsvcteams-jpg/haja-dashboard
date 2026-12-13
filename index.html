@@ -1236,11 +1236,15 @@ function renderCost(){
 
 /* ── 공통 조각 ── */
 function kpi(ic,label,val,sub,cls=''){ return `<div class="kpi ${cls}"><span class="ki"><img class="e" src="${ICON[ic]}" alt=""></span><div><small>${label}</small><b class="num">${val}</b>${sub?`<em>${sub}</em>`:''}</div></div>`; }
-function burnMeter(st, wide=false){
-  /* 예산 사용 줄 삭제 — 보증 경과만 표시 (2026-12-14) */
+function burnMeter(st, wide=false, maxSp=0){
+  /* 예산 사용 줄 삭제 — 보증 경과 + 비용(실제 집행 금액) (2026-12-14)
+     비용 막대 길이 = 집행 금액 비례(목록에서 가장 많이 쓴 현장이 가득) · 오른쪽은 집행 금액(만 원) */
   const el = st.s.comp && st.el!=null ? Math.max(0,Math.min(st.el,1)) : null;
-  return `<div class="bm ${wide?'wide':''}" title="${el==null?'준공일 미입력':`보증 ${(st.el*100).toFixed(1)}% 경과`}">
-    <span class="k">보증</span><span class="t"><i class="el" style="width:${el==null?0:el*100}%"></i></span><span class="v g">${el==null?'—':Math.round(el*100)+'% 경과'}</span></div>`;
+  const sp = Math.max(0, st.spent||0), w = maxSp>0 ? Math.min(sp/maxSp,1)*100 : 0;
+  const man = sp ? (sp<1e4 ? '1만 미만' : Math.round(sp/1e4).toLocaleString('ko-KR')+'만') : '0';
+  return `<div class="bm ${wide?'wide':''}" title="${el==null?'준공일 미입력':`보증 ${(st.el*100).toFixed(1)}% 경과`} · 비용 ${won(sp)}원">
+    <span class="k">보증</span><span class="t"><i class="el" style="width:${el==null?0:el*100}%"></i></span><span class="v g">${el==null?'—':Math.round(el*100)+'% 경과'}</span>
+    <span class="k">비용</span><span class="t"><i style="width:${w}%"></i></span><span class="v">${man}</span></div>`;
 }
 const stTag = st => `<span class="stt ${STATE[st.state][1]}">${STATE[st.state][0]}</span>`;
 
@@ -1327,6 +1331,7 @@ function vSites(){
   const blocked = n => ITEMS.filter(i=>i.site===n && i.st<7).length;
   const D = CF.detail;
   const reg = list.filter(x=>!x.s.wait);
+  const maxSp = Math.max(0, ...sts.filter(x=>!x.s.wait).map(x=>x.spent||0));   // 비용 막대 길이 기준(전체 등록 현장 중 최대 집행)
   return head('현장','등록 '+Object.values(SITES).filter(s=>!s.wait).length+'곳','준공 시점에 현장을 등록합니다 · 과거 준공 현장도 같은 방식으로 등록해 준공연도별 하자비용을 맞춥니다'+matUNote(),
      `<details class="admenu"><summary class="btn btn-line">자료 관리 <span class="cv">▾</span></summary><div class="adm">
         <p>현장 자료</p>
@@ -1351,7 +1356,7 @@ function vSites(){
     <div class="tcard ${D?'scroll':''}"><table class="ct st-tbl"><thead><tr>
       <th>현장 · 업체</th><th style="width:118px">계약유형</th><th style="width:136px">준공 · 보증</th>
       ${D?'<th class="amt" style="width:112px">자재비(원)<small>출고−회수</small></th><th class="amt" style="width:104px">노임(원)</th><th class="amt" style="width:96px">복구비(원)</th>':''}
-      <th class="amt" style="width:108px">집행(원)</th><th style="width:170px">보증 경과</th><th style="width:86px">상태</th><th style="width:86px"></th></tr></thead><tbody>
+      <th class="amt" style="width:108px">집행(원)</th><th style="width:190px">보증 경과 · 비용</th><th style="width:86px">상태</th><th style="width:86px"></th></tr></thead><tbody>
     ${list.map(x=>{ const s=x.s;
       if(s.wait) return `<tr class="wait-row"><td><span class="site">${x.nm}${hzB(x.nm)}<small>${s.co} · 시공소장 ${s.bld||'—'}</small></span></td><td>${s.ct?esc(s.ct):'<span class="cap">미등록</span>'}</td>
         <td>${compCell(x)}</td>
@@ -1361,7 +1366,7 @@ function vSites(){
         <td>${esc(s.ct||'')}</td>
         <td>${compCell(x)}</td>
         ${D?`<td class="amt">${won(x.mat)}</td><td class="amt">${won(x.lab-x.sh)}</td><td class="amt">${won(x.rst)}</td>`:''}
-        <td class="amt">${won(x.spent)}</td><td>${burnMeter(x)}</td>
+        <td class="amt">${won(x.spent)}</td><td>${burnMeter(x,false,maxSp)}</td>
         <td>${stTag(x)}</td>
         <td><button class="btn btn-ghost sm" onclick="openSiteForm('${x.nm}')">수정</button></td></tr>`; }).join('')||`<tr><td colspan="10" class="empty">조건에 맞는 현장이 없습니다</td></tr>`}
     </tbody>${reg.length?`<tfoot><tr><td>정식 등록 ${reg.length}곳 합계</td><td></td><td></td>
