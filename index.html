@@ -737,7 +737,7 @@ a.card.clk:hover{border-color:var(--sky-20)}
     <a href="#summary" data-t="summary">전체 현황</a>
     <a href="#work" class="on" data-t="work">접수·처리</a>
     <a href="#analysis" data-t="analysis">하자 리포트</a>
-    <a href="#cost" data-t="cost">예산·지급</a>
+    <a href="#cost" data-t="cost">비용·지급</a>
     <a href="#mat" data-t="mat">자재 현황</a>
     <a href="#rnd" data-t="rnd">R&amp;D</a>
   </nav>
@@ -788,7 +788,7 @@ a.card.clk:hover{border-color:var(--sky-20)}
 <div id="v-summary" hidden></div>
 <div id="v-rnd" hidden><div class="card" style="margin:24px auto;max-width:1200px"><div class="ch"><h3>R&amp;D</h3></div><p class="empty">준비 중입니다.</p></div></div>
 <div id="v-mat" hidden><div class="cwrap"><aside class="cnav" id="mnav"></aside><section class="cmain" id="mmain"></section></div></div>
-<div id="v-other" class="ph" hidden><b id="phT"></b>접수·처리·예산·지급 화면과 같은 체계로 이어서 구성합니다</div>
+<div id="v-other" class="ph" hidden><b id="phT"></b>접수·처리·비용·지급 화면과 같은 체계로 이어서 구성합니다</div>
 
 <div class="scrim" id="scrim"></div>
 <aside class="drawer" id="drawer" aria-hidden="true"></aside>
@@ -1191,7 +1191,8 @@ function siteStat(nm){
   const young = !comp || (TODAY-comp) < 365*864e5;
   const pace = burn!==null && el>0 && !young ? burn/el : null;
   let state='ok';
-  if(s.wait) state='wait'; else if(burn>1) state='over'; else if(el>=1) state='end'; else if(pace>1) state='risk';
+  /* 예산·확정매출 제거 (2026-12-14 대표 의견) — 상태는 확인 대기 · 보증 중 · 보증 종료만 */
+  if(s.wait) state='wait'; else if(el>=1) state='end';
   const yr = gYear(nm, TODAY);
   return {nm,s,spent,mat,lab:labT,rst:rstT,sh:shT,end,el,burn,pace,young,state,yr,n:rs.length};
 }
@@ -1200,8 +1201,8 @@ Object.keys(SITES).forEach(nm=>{ if(!SITES[nm].wait) SITES[nm].spent = siteStat(
 /* ── 상태 ── */
 const CF = {view:'overview', period:String(CY), q:'', cy:'', cct:'', cst:'', detail:false, open:{}};
 const CVIEWS = [
-  ['overview','개요','1f4ca','준공연도별 예산·집행'],
-  ['sites','현장·예산','1f3e2','등록·하자예산 편성'],
+  ['overview','개요','1f4ca','준공연도별 하자비용'],
+  ['sites','현장','1f3e2','등록·준공·보증'],
   ['burden','부담 판정','2696-fe0f','판정별 비용'],
   ['subpay','대납 누적','1f91d','시공소장별 기록'],
   ['pay','기안·지급','1f4b8','5~7단계 돈 흐름'],
@@ -1209,13 +1210,13 @@ const CVIEWS = [
 const PERIODS = [[String(CY),PL0],[String(CY-1),`${CY-1}년`],[String(CY-2),`${CY-2}년`],['all','전체 누적']];
 const inP = d => d && (CF.period==='all' || String(d.getFullYear())===CF.period);
 const pLabel = ()=> PERIODS.find(p=>p[0]===CF.period)[1];
-/* 기술자문 시스템에서 들여온 정산 전 현장(s.fc + 확인 대기)은 확인 대기 목록·건수에서 뺌 — 기술자문 시스템 잔금 계산서 발행 후 자동 등록 예정 (2026-11-16) */
+/* 기술자문 시스템에서 들여온 준공 전 현장(s.fc + 확인 대기)은 확인 대기 목록·건수에서 뺌 — 준공되면 「기술자문 완료 현장」으로 가져옴 (2026-11-16 · 2026-12-14 잔금 조건 삭제) */
 const fcHold = s => !!(s && s.wait && s.fc);
-const STATE = {over:['예산 초과','st-over'],risk:['초과 예상','st-risk'],ok:['예산 내','st-ok'],end:['보증 종료','st-end'],wait:['확인 대기','st-wait']};
+const STATE = {ok:['보증 중','st-ok'],end:['보증 종료','st-end'],wait:['확인 대기','st-wait']};
 
 function renderCostNav(){
   const waitN = Object.values(SITES).filter(s=>s.wait&&!fcHold(s)).length;
-  document.getElementById('cnav').innerHTML = `<div class="cnav-h">예산·지급</div>` + CVIEWS.map(([k,l,ic,d])=>
+  document.getElementById('cnav').innerHTML = `<div class="cnav-h">비용·지급</div>` + CVIEWS.map(([k,l,ic,d])=>
     `<a href="#cost/${k}" class="${CF.view===k?'on':''}"><span class="ni"><img class="e" src="${ICON['c_'+k]}" alt=""></span><span><b>${l}${k==='sites'&&waitN?`<em class="nb">${waitN}</em>`:''}</b><small>${d}</small></span></a>`).join('')
     + `<p class="cnav-f">금액은 원 단위 전체 표기<br>집행 = 비용 확인을 마친 금액<br>(기안 진행·처리 완료)</p>`;
 }
@@ -1236,52 +1237,45 @@ function renderCost(){
 /* ── 공통 조각 ── */
 function kpi(ic,label,val,sub,cls=''){ return `<div class="kpi ${cls}"><span class="ki"><img class="e" src="${ICON[ic]}" alt=""></span><div><small>${label}</small><b class="num">${val}</b>${sub?`<em>${sub}</em>`:''}</div></div>`; }
 function burnMeter(st, wide=false){
-  if(st.burn===null) return '<span class="cap">산정 불가</span>';
-  /* 예산·보증을 두 줄 막대로 분리, 세로선 없음 (2026-11-19) — 한 막대에 선 2개를 겹치니 어느 선이 무엇인지 헷갈림
-     100% 이상은 「7.8배 사용」 — 784% 같은 표기가 한눈에 안 읽힘 */
-  const use = st.burn>=1 ? `${(Math.floor(st.burn*10)/10).toFixed(1)}배 사용` : `${pct(st.spent,st.s.budget)} 사용`;
-  const el = st.el==null ? null : Math.max(0,Math.min(st.el,1));
-  const cls = st.burn>1?'ov':st.pace>1&&st.el<1?'rk':'';
-  return `<div class="bm ${wide?'wide':''}" title="예산 ${use}${el==null?'':` · 보증 ${(st.el*100).toFixed(1)}% 경과`}">
-    <span class="k">예산</span><span class="t"><i class="${cls}" style="width:${Math.min(st.burn,1)*100}%"></i></span><span class="v ${st.burn>=1?'o':''}">${use}</span>
+  /* 예산 사용 줄 삭제 — 보증 경과만 표시 (2026-12-14) */
+  const el = st.s.comp && st.el!=null ? Math.max(0,Math.min(st.el,1)) : null;
+  return `<div class="bm ${wide?'wide':''}" title="${el==null?'준공일 미입력':`보증 ${(st.el*100).toFixed(1)}% 경과`}">
     <span class="k">보증</span><span class="t"><i class="el" style="width:${el==null?0:el*100}%"></i></span><span class="v g">${el==null?'—':Math.round(el*100)+'% 경과'}</span></div>`;
 }
 const stTag = st => `<span class="stt ${STATE[st.state][1]}">${STATE[st.state][0]}</span>`;
 
 /* ── 1. 개요 ── */
 function vOverview(){
+  /* 하자예산 제거 (2026-12-14) — 준공연도별 하자비용(집행)만 */
   const sts = Object.keys(SITES).map(siteStat);
   const reg = sts.filter(x=>!x.s.wait), wait = sts.filter(x=>x.s.wait&&!fcHold(x.s));
-  const B = reg.reduce((a,x)=>a+x.s.budget,0), S = reg.reduce((a,x)=>a+x.spent,0);
-  const over = reg.filter(x=>x.state==='over'), risk = reg.filter(x=>x.state==='risk');
+  const S = reg.reduce((a,x)=>a+x.spent,0);
   const years = [...new Set(sts.map(x=>cYear(x.s)))].sort();
   const rows = years.map(y=>{
     const g = reg.filter(x=>cYear(x.s)===y), gw = wait.filter(x=>cYear(x.s)===y);
-    const b=g.reduce((a,x)=>a+x.s.budget,0), sp=g.reduce((a,x)=>a+x.spent,0);
-    return {y,n:g.length,w:gw.length,b,sp,ov:g.filter(x=>x.state==='over').length,rk:g.filter(x=>x.state==='risk').length,end:g.filter(x=>x.el>=1).length};
+    const sp=g.reduce((a,x)=>a+x.spent,0);
+    return {y,n:g.length,w:gw.length,sp,hit:g.filter(x=>x.spent>0).length,end:g.filter(x=>x.el>=1).length};
   });
-  const maxB = Math.max(...rows.map(r=>Math.max(r.b,r.sp)),1);
-  /* 「주의 현장」 KPI·박스 삭제 → 기안 진행 중 KPI + 요약 카드 3개 (2026-11-19) */
+  const maxS = Math.max(...rows.map(r=>r.sp),1);
   const s6p = ITEMS.filter(i=>i.st===6 && payNeeded(i)), dN = new Set(s6p.map(i=>SITES[i.site].co)).size, pay6 = s6p.reduce((a,i)=>a+ourPay(i),0);
-  return head('개요',TD+' 현재','준공연도 기준 · 그해 준공한 현장의 하자예산을 합쳐 연도별 예산으로 봅니다. 기간 선택과 무관한 보증기간 누적 값입니다.')
+  return head('개요',TD+' 현재','준공연도 기준 · 그해 준공한 현장의 하자비용(집행)을 연도별로 봅니다. 기간 선택과 무관한 보증기간 누적 값입니다.')
   + `<div class="kpis">
-      ${kpi('c_budget','하자예산 합계',won(B)+'원',`정식 등록 ${reg.length}곳 · 컨설팅 3% / 기술자문 1.5%`)}
-      ${kpi('c_spent','집행 누적',won(S)+'원',`소진율 ${pct(S,B)} · 잔여 ${won(B-S)}원`)}
+      ${kpi('c_sites','보증 중 현장',`${reg.filter(x=>x.state==='ok').length}곳`,`정식 등록 ${reg.length}곳 · 보증 종료 ${reg.filter(x=>x.state==='end').length}곳`)}
+      ${kpi('c_spent','집행 누적',won(S)+'원',`정식 등록 현장 · 보증기간 누적`)}
       ${kpi('st6','기안 진행 중',`${dN}건`,`곧 나갈 돈 ${won(pay6)}원 · 접수 ${s6p.length}건`).replace('<div class="kpi ','<div onclick="location.hash=\'#cost/pay\'" style="cursor:pointer" title="기안·지급으로 이동" class="kpi ')}
-      ${kpi('c_wait','확인 대기 현장',`${wait.length}곳`,`간이 등록 · 하자예산 미편성`,'yel')}
+      ${kpi('c_wait','확인 대기 현장',`${wait.length}곳`,`간이 등록 · 계약유형·시공소장 확인 전`,'yel')}
     </div>
     <div class="card">
-      <div class="ch"><h3>준공연도별 하자예산 · 집행</h3><span class="cap">막대 = 하자예산(연한 색) 위에 집행(진한 색) · 주황은 예산 초과분</span></div>
-      <table class="ct"><thead><tr><th style="width:96px">준공연도</th><th style="width:96px" class="amt">현장</th><th style="width:150px" class="amt">하자예산(원)</th><th style="width:150px" class="amt">집행(원)</th><th style="width:84px" class="amt">소진율</th><th>예산 대비 집행</th><th style="width:150px" class="amt">잔여(원)</th><th style="width:170px">주의</th></tr></thead><tbody>
+      <div class="ch"><h3>준공연도별 하자비용</h3><span class="cap">막대 = 연도별 집행 비교</span></div>
+      <table class="ct"><thead><tr><th style="width:96px">준공연도</th><th style="width:96px" class="amt">현장</th><th style="width:150px" class="amt">집행(원)</th><th style="width:120px" class="amt">집행 발생 현장</th><th>연도별 집행</th><th style="width:170px">보증 종료</th></tr></thead><tbody>
       ${rows.map(r=>`<tr class="clk" onclick="CF.cy='${r.y}';CF.cst='';location.hash='#cost/sites'">
         <td><b>${yLab(r.y)}</b>${r.y===CY?' <span class="tg tg-now">당해</span>':''}</td>
         <td class="amt">${r.n}곳${r.w?`<small class="w">+대기 ${r.w}</small>`:''}</td>
-        <td class="amt">${won(r.b)}</td><td class="amt">${won(r.sp)}</td><td class="amt"><b>${pct(r.sp,r.b)}</b></td>
-        <td><div class="yb"><i class="b" style="width:${r.b/maxB*100}%"></i><i class="s ${r.sp>r.b?'ov':''}" style="width:${Math.min(r.sp,r.b)/maxB*100}%"></i>${r.sp>r.b?`<i class="x" style="left:${r.b/maxB*100}%;width:${(r.sp-r.b)/maxB*100}%"></i>`:''}</div></td>
-        <td class="amt ${r.b-r.sp<0?'neg':''}">${won(r.b-r.sp)}</td>
-        <td>${r.ov?`<span class="stt st-over">초과 ${r.ov}</span>`:''}${r.rk?`<span class="stt st-risk">초과 예상 ${r.rk}</span>`:''}${r.end?`<span class="stt st-end">보증 종료 ${r.end}</span>`:''}${!r.ov&&!r.rk&&!r.end?'<span class="cap">—</span>':''}</td></tr>`).join('')}
-      </tbody><tfoot><tr><td>합계</td><td class="amt">${reg.length}곳</td><td class="amt">${won(B)}</td><td class="amt">${won(S)}</td><td class="amt">${pct(S,B)}</td><td></td><td class="amt">${won(B-S)}</td><td></td></tr></tfoot></table>
-      <p class="cap note">행을 누르면 그 준공연도 현장 목록(현장·예산)으로 이동합니다. 확인 대기 현장은 확정매출액·계약유형이 없어 예산 합계에서 빠져 있습니다.</p>
+        <td class="amt">${won(r.sp)}</td><td class="amt">${r.hit}곳</td>
+        <td><div class="yb"><i class="s" style="width:${r.sp/maxS*100}%"></i></div></td>
+        <td>${r.end?`<span class="stt st-end">보증 종료 ${r.end}</span>`:'<span class="cap">—</span>'}</td></tr>`).join('')}
+      </tbody><tfoot><tr><td>합계</td><td class="amt">${reg.length}곳</td><td class="amt">${won(S)}</td><td class="amt">${reg.filter(x=>x.spent>0).length}곳</td><td></td><td></td></tr></tfoot></table>
+      <p class="cap note">행을 누르면 그 준공연도 현장 목록(현장)으로 이동합니다. 확인 대기 현장은 정식 등록 전이라 합계에서 빠져 있습니다.</p>
     </div>
     ${ovCards()}`;
 }
@@ -1315,7 +1309,7 @@ function ovCards(){
   return `<div class="ovg3">${c1}${c2}${c3}</div>`;
 }
 
-/* ── 2. 현장·예산 ── */
+/* ── 2. 현장 (구 현장·예산, 2026-12-14 예산 제거) ── */
 function vSites(){
   let sts = Object.keys(SITES).map(siteStat);
   const years=[...new Set(sts.map(x=>cYear(x.s)))].sort();
@@ -1323,8 +1317,8 @@ function vSites(){
   const cnt = k => stsV.filter(x=>x.state===k).length;
   const base = sts.filter(x=>!fcHold(x.s)&&(!CF.cy||String(cYear(x.s))===CF.cy)&&(!CF.cct||x.s.ct===CF.cct)&&(!CF.q||x.nm.includes(CF.q.trim())||(x.s.co||'').includes(CF.q.trim())));
   const list = base.filter(x=>!CF.cst||(CF.cst==='miss'?wMiss(x.s).length>0:x.state===CF.cst));
-  const ord={wait:0,over:1,risk:2,ok:3,end:4};
-  list.sort((a,b)=>ord[a.state]-ord[b.state] || (b.pace||0)-(a.pace||0));
+  const ord={wait:0,ok:1,end:2};
+  list.sort((a,b)=>ord[a.state]-ord[b.state] || (b.spent||0)-(a.spent||0));
   /* 준공일 미입력 보기 — 하자 접수가 있는 현장을 맨 위로, 뱃지 표시 (2026-12-03) */
   const hzN = n => ITEMS.filter(i=>i.site===n).length;
   if(CF.cst==='miss') list.sort((a,b)=>hzN(b.nm)-hzN(a.nm));
@@ -1333,7 +1327,7 @@ function vSites(){
   const blocked = n => ITEMS.filter(i=>i.site===n && i.st<7).length;
   const D = CF.detail;
   const reg = list.filter(x=>!x.s.wait);
-  return head('현장·예산','등록 '+Object.values(SITES).filter(s=>!s.wait).length+'곳','준공 시점에 현장을 등록하면 하자예산이 자동 편성됩니다 · 과거 준공 현장도 같은 방식으로 등록해 연도별 예산을 맞춥니다'+matUNote(),
+  return head('현장','등록 '+Object.values(SITES).filter(s=>!s.wait).length+'곳','준공 시점에 현장을 등록합니다 · 과거 준공 현장도 같은 방식으로 등록해 준공연도별 하자비용을 맞춥니다'+matUNote(),
      `<details class="admenu"><summary class="btn btn-line">자료 관리 <span class="cv">▾</span></summary><div class="adm">
         <p>현장 자료</p>
         <button type="button" onclick="this.closest('details').open=false;openUpload()"><img class="bi" src="${ICON.c_up}" alt="">엑셀 일괄 등록</button>
@@ -1343,39 +1337,37 @@ function vSites(){
         <button type="button" onclick="this.closest('details').open=false;openMatCfg()"><span class="bi"></span>현장 연결 · 단가표</button>
         <button type="button" onclick="this.closest('details').open=false;openLaborUpload()"><img class="bi" src="${ICON.c_subpay}" alt="">과거 노임 불러오기</button></div></details>
       <button class="btn btn-line" onclick="openSiteForm()">＋ 현장 등록</button>
-      <span class="impgrp"><button class="btn btn-pri" title="기술자문 시스템에서 준공·잔금 계산서 발행 현장을 가져옵니다" onclick="openFCImport()"><img class="bi" src="${ICON.c_link}" alt="">기술자문 완료 현장${(()=>{ const n=fcCount(); return n?` <span class="ppn">${n}</span>`:(FC.st==='login'?' <small style="opacity:.8">(로그인)</small>':''); })()}</button>
-      <button class="btn btn-pri" title="pour-pay에서 공정률 100%·잔금 계산서 발행 컨설팅 현장을 가져옵니다" onclick="openPPImport()"><img class="bi" src="${ICON.c_link}" alt="">pour-pay 완료 현장${(()=>{ try{ const n=PP.st==='ok'?ppScan().pend.length:0; return n?` <span class="ppn">${n}</span>`:''; }catch(e){ return ''; } })()}</button></span>`)
+      <span class="impgrp"><button class="btn btn-pri" title="기술자문 시스템에서 준공 현장을 가져옵니다" onclick="openFCImport()"><img class="bi" src="${ICON.c_link}" alt="">기술자문 완료 현장${(()=>{ const n=fcCount(); return n?` <span class="ppn">${n}</span>`:(FC.st==='login'?' <small style="opacity:.8">(로그인)</small>':''); })()}</button>
+      <button class="btn btn-pri" title="pour-pay에서 준공 컨설팅 현장을 가져옵니다" onclick="openPPImport()"><img class="bi" src="${ICON.c_link}" alt="">pour-pay 완료 현장${(()=>{ try{ const n=PP.st==='ok'?ppScan().pend.length:0; return n?` <span class="ppn">${n}</span>`:''; }catch(e){ return ''; } })()}</button></span>`)
   + ''
   + ''
   + `<div class="tools">
       <select class="sel" onchange="CF.cy=this.value;renderCost()"><option value="">준공연도 전체</option>${years.map(y=>`<option ${CF.cy==y?'selected':''} value="${y}">${yLab(y,' 준공')}</option>`).join('')}</select>
       <select class="sel" onchange="CF.cct=this.value;renderCost()"><option value="">계약유형 전체</option>${['컨설팅','기술자문컨설팅','기술자문'].map(c=>`<option ${CF.cct===c?'selected':''}>${c}</option>`).join('')}</select>
       <input class="inp" id="sQ" placeholder="현장명·업체명 검색" value="${CF.q}" oninput="CF.q=this.value;softCost()">
-      <div class="seg">${[['','전체',stsV.length],['over','예산 초과',cnt('over')],['risk','초과 예상',cnt('risk')],['ok','예산 내',cnt('ok')],['end','보증 종료',cnt('end')],['wait','확인 대기',cnt('wait')],['miss','준공일 미입력',stsV.filter(x=>wMiss(x.s).length).length]].map(([k,l,n])=>`<button class="${CF.cst===k?'on':''} ${k}" onclick="CF.cst='${k}';renderCost()">${l} <b>${n}</b></button>`).join('')}</div>
+      <div class="seg">${[['','전체',stsV.length],['ok','보증 중',cnt('ok')],['end','보증 종료',cnt('end')],['wait','확인 대기',cnt('wait')],['miss','준공일 미입력',stsV.filter(x=>wMiss(x.s).length).length]].map(([k,l,n])=>`<button class="${CF.cst===k?'on':''} ${k}" onclick="CF.cst='${k}';renderCost()">${l} <b>${n}</b></button>`).join('')}</div>
       <label class="tgl"><input type="checkbox" ${D?'checked':''} onchange="CF.detail=this.checked;renderCost()"> 집행 내역 펼치기</label>
     </div>
     <div class="tcard ${D?'scroll':''}"><table class="ct st-tbl"><thead><tr>
       <th>현장 · 업체</th><th style="width:118px">계약유형</th><th style="width:136px">준공 · 보증</th>
-      <th class="amt" style="width:118px">확정매출액(원)</th><th class="amt" style="width:108px">하자예산(원)</th>
       ${D?'<th class="amt" style="width:112px">자재비(원)<small>출고−회수</small></th><th class="amt" style="width:104px">노임(원)</th><th class="amt" style="width:96px">복구비(원)</th>':''}
-      <th class="amt" style="width:108px">집행(원)</th><th style="width:190px">예산 사용 · 보증 경과</th><th class="amt" style="width:108px">잔여(원)</th><th style="width:86px">상태</th><th style="width:86px"></th></tr></thead><tbody>
+      <th class="amt" style="width:108px">집행(원)</th><th style="width:170px">보증 경과</th><th style="width:86px">상태</th><th style="width:86px"></th></tr></thead><tbody>
     ${list.map(x=>{ const s=x.s;
-      if(s.wait) return `<tr class="wait-row"><td><span class="site">${x.nm}${hzB(x.nm)}<small>${s.co} · 시공소장 ${s.bld||'—'}</small></span></td><td>${s.ct?`${s.ct}<small class="d2">적용률 ${(rate(s.ct)*100).toFixed(1)}%</small>`:'<span class="cap">미등록</span>'}</td>
+      if(s.wait) return `<tr class="wait-row"><td><span class="site">${x.nm}${hzB(x.nm)}<small>${s.co} · 시공소장 ${s.bld||'—'}</small></span></td><td>${s.ct?esc(s.ct):'<span class="cap">미등록</span>'}</td>
         <td>${compCell(x)}</td>
-        <td colspan="${D?7:4}" class="wait-msg"><span title="${esc(`정식 등록 후 산정 — ${[(s.rev==null||s.rev==='')&&'확정매출액', !s.ct&&'계약유형'].filter(Boolean).join('·')||'확정매출액'}이 없어 하자예산을 편성할 수 없습니다${s.siteNote?' · '+s.siteNote:''} · 진행 중 접수 ${blocked(x.nm)}건`)}">확정매출 산정대기</span>${blocked(x.nm)?` <b class="wblk">진행 중 접수 ${blocked(x.nm)}건</b>`:''}</td>
-        <td></td><td>${stTag(x)}</td><td><button class="btn btn-yel sm" onclick="openSiteForm('${x.nm}',true)">정식 등록</button></td></tr>`;
+        <td colspan="${D?5:2}" class="wait-msg"><span title="${esc(`정식 등록 전 — ${[!s.ct&&'계약유형', !(s.bld||'').trim()&&'시공소장'].filter(Boolean).join('·')||'정식 등록 확인'}${s.siteNote?' · '+s.siteNote:''} · 진행 중 접수 ${blocked(x.nm)}건`)}">정식 등록 대기</span>${blocked(x.nm)?` <b class="wblk">진행 중 접수 ${blocked(x.nm)}건</b>`:''}</td>
+        <td>${stTag(x)}</td><td><button class="btn btn-yel sm" onclick="openSiteForm('${x.nm}',true)">정식 등록</button></td></tr>`;
       return `<tr><td><span class="site">${x.nm}${hzB(x.nm)}<small>${s.co}${s.code?' · ERP '+s.code:''} · 시공소장 ${s.bld||'—'}${s.pp?' · <b style="color:var(--sky)">pour-pay</b>':''}</small>${grpLine(x.nm)}</span></td>
-        <td>${s.ct}<small class="d2">적용률 ${(rate(s.ct)*100).toFixed(1)}%</small></td>
+        <td>${esc(s.ct||'')}</td>
         <td>${compCell(x)}</td>
-        <td class="amt">${won(s.rev)}</td><td class="amt"><b>${won(s.budget)}</b></td>
         ${D?`<td class="amt">${won(x.mat)}</td><td class="amt">${won(x.lab-x.sh)}</td><td class="amt">${won(x.rst)}</td>`:''}
         <td class="amt">${won(x.spent)}</td><td>${burnMeter(x)}</td>
-        <td class="amt ${s.budget-x.spent<0?'neg':''}">${won(s.budget-x.spent)}</td><td>${stTag(x)}</td>
-        <td><button class="btn btn-ghost sm" onclick="openSiteForm('${x.nm}')">수정</button></td></tr>`; }).join('')||`<tr><td colspan="13" class="empty">조건에 맞는 현장이 없습니다</td></tr>`}
-    </tbody>${reg.length?`<tfoot><tr><td>정식 등록 ${reg.length}곳 합계</td><td></td><td></td><td class="amt">${won(reg.reduce((a,x)=>a+x.s.rev,0))}</td><td class="amt">${won(reg.reduce((a,x)=>a+x.s.budget,0))}</td>
+        <td>${stTag(x)}</td>
+        <td><button class="btn btn-ghost sm" onclick="openSiteForm('${x.nm}')">수정</button></td></tr>`; }).join('')||`<tr><td colspan="10" class="empty">조건에 맞는 현장이 없습니다</td></tr>`}
+    </tbody>${reg.length?`<tfoot><tr><td>정식 등록 ${reg.length}곳 합계</td><td></td><td></td>
       ${D?`<td class="amt">${won(reg.reduce((a,x)=>a+x.mat,0))}</td><td class="amt">${won(reg.reduce((a,x)=>a+x.lab-x.sh,0))}</td><td class="amt">${won(reg.reduce((a,x)=>a+x.rst,0))}</td>`:''}
-      <td class="amt">${won(reg.reduce((a,x)=>a+x.spent,0))}</td><td>${pct(reg.reduce((a,x)=>a+x.spent,0),reg.reduce((a,x)=>a+x.s.budget,0))}</td><td class="amt">${won(reg.reduce((a,x)=>a+x.s.budget-x.spent,0))}</td><td></td><td></td></tr></tfoot>`:''}</table></div>
-    <p class="cap note">하자예산 = 확정매출액 × 적용률 (컨설팅·기술자문컨설팅 3% · 기술자문 1.5%) · 특허료 현장은 편성 대상이 아닙니다 · 상태 판정: 집행이 예산을 넘으면 「예산 초과」, 지금 속도로 보증 종료 시 100%를 넘으면 「초과 예상」</p>`;
+      <td class="amt">${won(reg.reduce((a,x)=>a+x.spent,0))}</td><td></td><td></td><td></td></tr></tfoot>`:''}</table></div>
+    <p class="cap note">집행 = 비용 확인을 마친 하자비용(자재비 + 노임 + 복구비) · 특허료 현장은 등록 대상이 아닙니다 · 상태: 보증 만료일이 지나면 「보증 종료」, 그 전은 「보증 중」 · 정식 등록 조건은 계약유형·시공소장</p>`;
 }
 
 /* 현장 등록 · 수정 · 정식 등록 */
@@ -1440,7 +1432,7 @@ function openUpload(){
   UP=[];
   openDrawer(`<div class="dh"><div class="k">현장 마스터 · 일괄 등록</div><h3>엑셀로 여러 현장 등록</h3><div class="m">과거 준공 현장을 한 번에 올릴 때 사용합니다 · 한 줄 = 현장 하나</div><button class="x" aria-label="닫기" onclick="closeDrawer()">×</button></div>
     <div class="db"><div class="dsec">
-      <ol class="steps"><li><b>양식 받기</b><span>열 순서: ${XCOLS2.join(' · ')} · 보증 기산기준부터는 선택 · 예산연도는 준공일을 모를 때만 (준공일이 있으면 준공 연도로 귀속)</span><button class="btn btn-line sm" onclick="dlTemplate()">양식 받기</button></li>
+      <ol class="steps"><li><b>양식 받기</b><span>열 순서: ${XCOLS2.join(' · ')} · 보증 기산기준부터는 선택</span><button class="btn btn-line sm" onclick="dlTemplate()">양식 받기</button></li>
       <li><b>작성 후 파일 선택</b><span>계약유형은 컨설팅 / 기술자문컨설팅 / 기술자문 중 하나 · 특허료 현장 제외</span>
         <label class="drop"><input type="file" accept=".xlsx,.xls,.csv" onchange="readUpload(this.files[0])"><img class="bi2" src="${ICON.c_up}" alt=""><span>파일을 끌어다 놓거나 눌러서 선택</span></label></li>
       <li><b>미리보기 확인 후 등록</b><span>이미 있는 현장명은 건너뜁니다 · 오류가 있는 줄은 등록되지 않습니다</span></li></ol>
@@ -1904,7 +1896,7 @@ function aCause(){
   + `<div class="g2c">
       <div class="card"><div class="ch"><h3>원인 분포</h3><span class="cap">확정 ${czd.length}건 · 미확정(3단계 이전) ${pend}건 제외</span></div>
         ${hbars(cc, czd.length, {hi:k=>k==='자재 결함'})}
-        <p class="cap note">자재 결함은 주황 — 늘어나면 자재 로트·배합 점검 대상 (예산·지급 › 부담 판정의 분기별 추이와 같은 기준)</p></div>
+        <p class="cap note">자재 결함은 주황 — 늘어나면 자재 로트·배합 점검 대상 (비용·지급 › 부담 판정의 분기별 추이와 같은 기준)</p></div>
       <div class="card"><div class="ch"><h3>준공 후 연차별 발생률</h3><span class="cap">현장·년당 발생 건수 · 그 연차를 지난 현장 기준</span></div>
         <div class="yrs">${Y.map((o,i)=>`<div class="yr ${i>=3?'z2':''}" title="${o.y}년차 ${o.n}건 / ${yEx[i].toFixed(1)}현장·년"><b>${yRate[i]!==null?yRate[i].toFixed(2):'—'}</b><div class="yc"><i style="height:${yRate[i]!==null?yRate[i]/yMax*100:0}%"></i></div><span>${o.y}년차</span><small>${o.n}건</small></div>`).join('')}</div>
         <div class="lgd"><span><i style="background:var(--sky)"></i>1~3년차 · 컨설팅 시공소장 책임 구간</span><span><i style="background:var(--teal)"></i>4~5년차 · 당사 책임 구간</span></div></div>
@@ -1982,7 +1974,6 @@ function renderSummary(){
   const act = ITEMS.filter(i=>i.st<7), ov = act.filter(i=>over(i)>0), s6 = ITEMS.filter(i=>i.st===6), pay6 = s6.reduce((a,i)=>a+ourPay(i),0);
   const wait = Object.entries(SITES).filter(([n,s])=>s.wait&&!fcHold(s));
   const sts = Object.keys(SITES).map(siteStat), reg = sts.filter(x=>!x.s.wait);
-  const overS = reg.filter(x=>x.state==='over'), riskS = reg.filter(x=>x.state==='risk');
   const svA = AF.period, svG = AF.gong; AF.period='all'; AF.gong='';
   const rgAll = recurGroups(anaRecs(1).filter(r=>r.date>=addDays(TODAY,-365)));
   AF.period=svA; AF.gong=svG;
@@ -1990,7 +1981,6 @@ function renderSummary(){
   const qNow = CY*10+QN, qL = QN? qNow-1 : (CY-1)*10+3, qPrev = [1,2,3,4].map(k=>{ let y=CY, q=QN-1-k; while(q<0){ q+=4; y--; } return y*10+q; });   // 키 = 연도×10 + 분기(0~3)
   const mdLast = md[qL]||0, mdAvg = qPrev.reduce((a,k)=>a+(md[k]||0),0)/4, mdCur = md[qNow]||0;
   const sig = [
-    {ok:!overS.length && !riskS.length, ic:'c_alert', t:'예산', m: overS.length||riskS.length ? `예산 초과 <b>${overS.length}곳</b> · 초과 예상 <b>${riskS.length}곳</b> — ${overS.concat(riskS).sort((a,b)=>b.pace-a.pace).slice(0,2).map(x=>x.nm).join(', ')} 등` : '예산 초과·초과 예상 현장 없음', go:'#cost/overview'},
     {ok:!rgAll.length, ic:'a_k_rec', t:'재발', m: rgAll.length ? `최근 1년 재발 <b>${rgAll.reduce((a,g)=>a+g.rec,0)}건</b> · ${rgAll.length}곳 — ${rgAll[0].site} ${rgAll[0].part}·${rgAll[0].ph} 등` : '최근 1년 재발 없음', go:'#analysis/recur'},
     {ok: mdLast<=mdAvg, ic:'a_k_mat', t:'자재 결함', m: `직전 분기(${qL%10+1}분기) <b>${mdLast}건</b> · 앞선 4분기 평균 ${mdAvg.toFixed(1)}건${mdLast>mdAvg?' — 늘어나는 추세, 자재 로트·배합 점검 필요':' — 평소 수준'} · 이번 분기 ${mdCur}건(진행 중)`, go:'#analysis/cause'},
   ];
@@ -1998,10 +1988,10 @@ function renderSummary(){
   const years = [...new Set(sts.map(x=>cYear(x.s)))].sort();
   const allA = anaRecs();
   const yrows = years.map(y=>{ const g=reg.filter(x=>cYear(x.s)===y), gw=sts.filter(x=>x.s.wait&&!fcHold(x.s)&&cYear(x.s)===y);
-    const b=g.reduce((a,x)=>a+x.s.budget,0), sp=g.reduce((a,x)=>a+x.spent,0);
+    const sp=g.reduce((a,x)=>a+x.spent,0);
     const n=allA.filter(r=>cYear(SITES[r.site])===y).length;
-    return {y,n:g.length,w:gw.length,b,sp,cnt:n,ov:g.filter(x=>x.state==='over').length,rk:g.filter(x=>x.state==='risk').length}; });
-  const B=reg.reduce((a,x)=>a+x.s.budget,0), S=reg.reduce((a,x)=>a+x.spent,0), maxB=Math.max(...yrows.map(r=>Math.max(r.b,r.sp)),1);
+    return {y,n:g.length,w:gw.length,sp,cnt:n,end:g.filter(x=>x.state==='end').length}; });
+  const S=reg.reduce((a,x)=>a+x.spent,0), maxS=Math.max(...yrows.map(r=>r.sp),1);
   /* 올해 */
   const rs26 = allRecs().filter(r=>r.date.getFullYear()===CY);
   const mat26 = rs26.reduce((a,r)=>a+(r.mat||0)-(r.ret||0),0), matU26 = matU(m=>m.date.getFullYear()===CY);
@@ -2028,7 +2018,7 @@ function renderSummary(){
   AF.period=svA; AF.gong=svG;
 
   el.innerHTML = `<main class="wrap sum">
-    <div class="vh"><div><h2>전체 현황</h2><p class="cap">올해 얼마를 썼고, 하자예산 대비 어디까지 왔고, 어느 공종에 어떤 하자가 많은지 한눈에 봅니다 · 블록마다 기준 기간이 다르니 오른쪽 표시를 확인하세요 · 블록을 누르면 상세 탭으로 이동</p></div></div>
+    <div class="vh"><div><h2>전체 현황</h2><p class="cap">올해 얼마를 썼고, 준공연도별로 얼마가 나갔고, 어느 공종에 어떤 하자가 많은지 한눈에 봅니다 · 블록마다 기준 기간이 다르니 오른쪽 표시를 확인하세요 · 블록을 누르면 상세 탭으로 이동</p></div></div>
 
     ${band('올해 하자비용',PL0,'당사 지출 = 자재비 + 노임 + 기타(장비대·세대 복구비 등)')}
     <div class="g2c wide-l">
@@ -2041,14 +2031,13 @@ function renderSummary(){
         <div class="vplot">${ticks.map(t=>`<u style="bottom:${t/top*100}%"></u>`).join('')}${mon.map(b=>`<div class="vb ${b.cur?'cur':''}" tabindex="0"><i style="height:${b.v/top*100}%"></i><em>${b.l} · ${won(b.v)}원${b.cur?' (진행 중)':''}</em><span>${b.l}</span></div>`).join('')}</div></div></div>
     </div>
 
-    ${band('하자예산 · 소진','준공연도 기준 누적','그해 준공한 현장의 하자예산 합계 = 그해 예산')}
-    <a class="sgl1 ${sig[0].ok?'ok':''}" href="${sig[0].go}"><b>예산</b><span>${sig[0].m}</span><i>›</i></a>
-    <a class="card clk" href="#cost/overview"><table class="ct yt"><thead><tr><th style="width:90px">준공연도</th><th class="amt" style="width:90px">준공 현장</th><th class="amt" style="width:140px">하자예산(원)</th><th class="amt" style="width:140px">집행(원)</th><th>소진</th><th class="amt" style="width:80px">소진율</th><th class="amt" style="width:96px">하자 접수</th><th style="width:180px">주의</th></tr></thead><tbody>
-      ${yrows.map(r=>`<tr><td><b>${yLab(r.y)}</b></td><td class="amt">${r.n}곳${r.w?`<small class="w">+대기 ${r.w}</small>`:''}</td><td class="amt">${won(r.b)}</td><td class="amt">${won(r.sp)}</td>
-        <td><div class="yb"><i class="b" style="width:${r.b/maxB*100}%"></i><i class="s ${r.sp>r.b?'ov':''}" style="width:${Math.min(r.sp,r.b)/maxB*100}%"></i>${r.sp>r.b?`<i class="x" style="left:${r.b/maxB*100}%;width:${(r.sp-r.b)/maxB*100}%"></i>`:''}</div></td>
-        <td class="amt"><b>${pct(r.sp,r.b)}</b></td><td class="amt">${r.cnt}건</td>
-        <td>${r.ov?`<span class="stt st-over">초과 ${r.ov}</span>`:''}${r.rk?`<span class="stt st-risk">초과 예상 ${r.rk}</span>`:''}${!r.ov&&!r.rk?'<span class="cap">—</span>':''}</td></tr>`).join('')}
-      </tbody><tfoot><tr><td>합계</td><td class="amt">${reg.length}곳</td><td class="amt">${won(B)}</td><td class="amt">${won(S)}</td><td></td><td class="amt">${pct(S,B)}</td><td class="amt">${allA.length}건</td><td></td></tr></tfoot></table></a>
+    ${band('준공연도별 하자비용','준공연도 기준 누적','그해 준공한 현장에서 나간 하자비용(집행) 합계')}
+    <a class="card clk" href="#cost/overview"><table class="ct yt"><thead><tr><th style="width:90px">준공연도</th><th class="amt" style="width:90px">준공 현장</th><th class="amt" style="width:140px">집행(원)</th><th>연도별 집행</th><th class="amt" style="width:96px">하자 접수</th><th style="width:180px">보증 종료</th></tr></thead><tbody>
+      ${yrows.map(r=>`<tr><td><b>${yLab(r.y)}</b></td><td class="amt">${r.n}곳${r.w?`<small class="w">+대기 ${r.w}</small>`:''}</td><td class="amt">${won(r.sp)}</td>
+        <td><div class="yb"><i class="s" style="width:${r.sp/maxS*100}%"></i></div></td>
+        <td class="amt">${r.cnt}건</td>
+        <td>${r.end?`<span class="stt st-end">보증 종료 ${r.end}</span>`:'<span class="cap">—</span>'}</td></tr>`).join('')}
+      </tbody><tfoot><tr><td>합계</td><td class="amt">${reg.length}곳</td><td class="amt">${won(S)}</td><td></td><td class="amt">${allA.length}건</td><td></td></tr></tfoot></table></a>
 
     ${band('하자 발생 유형',sLabel(SF.period),`<label class="psel"><span>기간</span>${sSel('period')}</label>`)}
     <div class="g3c">
@@ -2123,7 +2112,7 @@ function readMat(file){
     const unN={}; un.forEach(r=>{ const k=r.pn||r.code||'(빈칸)'; unN[k]=(unN[k]||0)+1; });
     document.getElementById('mPrev').innerHTML=`<div class="upsum"><span class="stt st-ok">반영 ${fresh.length}행</span><span class="stt st-end">중복 ${dup}행</span><span class="stt st-over">현장 미매칭 ${un.length}행</span>${nd.length?`<span class="stt st-over">일자 오류 ${nd.length}행</span>`:''}${skipC?`<span class="stt st-end">거래처 하자 아님 ${skipC}행</span>`:''}</div>
       <p class="cap">금액 합계 ${won(fresh.reduce((a,r)=>a+r.amt,0))}원 · 반품(음수 수량) ${fresh.filter(r=>r.qty<0).length}행</p>
-      ${un.length?`<div class="alert warn"><b>현장 마스터에 없는 프로젝트</b> — ${Object.entries(unN).map(([k,n])=>`${k} ${n}행`).join(' · ')}<br>현장·예산에서 현장을 등록하거나 ERP 프로젝트코드를 채운 뒤 다시 올리면 반영됩니다.</div>`:''}
+      ${un.length?`<div class="alert warn"><b>현장 마스터에 없는 프로젝트</b> — ${Object.entries(unN).map(([k,n])=>`${k} ${n}행`).join(' · ')}<br>현장 화면에서 현장을 등록하거나 ERP 프로젝트코드를 채운 뒤 다시 올리면 반영됩니다.</div>`:''}
       <div class="uptbl"><table class="ct"><thead><tr><th>일자</th><th>현장</th><th>품목</th><th class="amt">수량</th><th class="amt">금액(원)</th></tr></thead><tbody>${fresh.slice(0,30).map(r=>`<tr><td>${fmtD(r.date)}</td><td>${r.site}</td><td>${r.item}</td><td class="amt ${r.qty<0?'neg':''}">${r.qty}</td><td class="amt">${won(r.amt)}</td></tr>`).join('')}</tbody></table></div>${fresh.length>30?`<p class="cap note">외 ${fresh.length-30}행</p>`:''}`;
     const b=document.getElementById('mGo'); b.disabled=!fresh.length; b.textContent=fresh.length?`${fresh.length}행 반영`:'반영';
   };
@@ -2266,7 +2255,7 @@ function setupNotice(){
   const miss=[]; if(!CFG.recv.length) miss.push('접수자 명단'); if(!WORKERS.length) miss.push('소장 명단'); if(!CFG.payMgr) miss.push('대금관리자');
   const noSite = !Object.keys(SITES).length;
   el.hidden = !(LOADED.config && (miss.length || noSite));
-  el.innerHTML = `<b>처음 설정이 필요합니다</b><span>${miss.length?`⚙ 설정에서 ${miss.filter(m=>m!=='소장 명단').join('·')||''}${miss.includes('소장 명단')?' · 소장 명단은 pour-pay에서 자동으로 들어옵니다 (⚙ 설정 › 소장)':''}. `:''}${noSite?'예산·지급 › 현장·예산에서 「pour-pay 완료 현장 가져오기」로 현장을 등록하세요 (pour-pay에 없는 과거 현장은 엑셀 일괄 등록).':''}</span><button class="btn btn-yel sm" onclick="openSettings()">설정 열기</button>`;
+  el.innerHTML = `<b>처음 설정이 필요합니다</b><span>${miss.length?`⚙ 설정에서 ${miss.filter(m=>m!=='소장 명단').join('·')||''}${miss.includes('소장 명단')?' · 소장 명단은 pour-pay에서 자동으로 들어옵니다 (⚙ 설정 › 소장)':''}. `:''}${noSite?'비용·지급 › 현장에서 「pour-pay 완료 현장 가져오기」로 현장을 등록하세요 (pour-pay에 없는 과거 현장은 엑셀 일괄 등록).':''}</span><button class="btn btn-yel sm" onclick="openSettings()">설정 열기</button>`;
 }
 
 /* ── 단계 자동넘김 (2026-11-23) ──
@@ -2859,12 +2848,12 @@ async function commitUpload(){
   const ok = UP.filter(o=>o.st==='new'||o.st==='formal'); if(!ok.length && !gu.length) return;
   try{
     for(let i=0;i<ok.length;i+=400){ const bt=DB.batch();
-      ok.slice(i,i+400).forEach(o=>bt.set(DB.collection('sites').doc(sid(o.nm)),{name:o.nm, co:o.co, code:o.code, ct:o.ct, comp:o.comp, wy:o.wy, rev:o.rev, gong:(o.gongs.length?o.gongs.join('·'):o.gong)||'기타', gongs:o.gongs.length?o.gongs:['기타'], area:o.area, bld:o.bld, blds:o.blds, addr:o.addr, wStartBasis:o.wStartBasis, wStart:o.wStart, wNote:o.wNote, wEndManual:o.wEndManual, wEnd:o.wEnd, wait:false, updatedAt:iso(), ...(o.byr?{byr:o.byr}:{}), ...(o.st==='new'?{createdAt:iso()}:{})},{merge:true}));
+      ok.slice(i,i+400).forEach(o=>bt.set(DB.collection('sites').doc(sid(o.nm)),{name:o.nm, co:o.co, code:o.code, ct:o.ct, comp:o.comp, wy:o.wy, gong:(o.gongs.length?o.gongs.join('·'):o.gong)||'기타', gongs:o.gongs.length?o.gongs:['기타'], area:o.area, bld:o.bld, blds:o.blds, addr:o.addr, wStartBasis:o.wStartBasis, wStart:o.wStart, wNote:o.wNote, wEndManual:o.wEndManual, wEnd:o.wEnd, wait:false, updatedAt:iso(), ...(o.st==='new'?{createdAt:iso()}:{})},{merge:true}));
       await bt.commit(); }
     for(let i=0;i<gu.length;i+=400){ const bt=DB.batch(); gu.slice(i,i+400).forEach(o=>bt.set(DB.collection('sites').doc(sid(o.nm)),{gongs:o.gongs, gong:o.gongs.join('·'), updatedAt:iso()},{merge:true})); await bt.commit(); }
   }catch(e){ toast('등록 실패 · '+(e.code||e.message)); return; }
   if(!ok.length){ closeDrawer(); toast(`공종 ${gu.length}곳 갱신`); return; }
-  closeDrawer(); toast(`${ok.length}곳 등록 완료${gu.length?` · 공종 ${gu.length}곳 갱신`:''} · 하자예산 ${won(ok.reduce((a,o)=>a+budgetOf(o.rev,o.ct),0))}원 편성`);
+  closeDrawer(); toast(`${ok.length}곳 등록 완료${gu.length?` · 공종 ${gu.length}곳 갱신`:''}`);
 }
 
 /* ── ERP 자재 출고 내역 저장 ── */
@@ -2948,7 +2937,7 @@ function exportAll(){
   if(typeof XLSX==='undefined'){ toast('엑셀 모듈을 불러오지 못했습니다'); return; }
   const wb=XLSX.utils.book_new();
   const add=(name,rows)=>XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.length?rows:[{'':'데이터 없음'}]), name);
-  add('현장', Object.values(SITES).map(s=>({현장명:s.name, 업체명:s.co, ERP코드:s.code||'', 계약유형:s.ct||'', 준공일:s.comp, 보증기간:s.wy, 확정매출액:s.rev||'', 하자예산:s.budget||'', 집행:s.spent||'', 공종:s.gong||'', 면적:s.area||'', 시공소장:s.bld, 주소:s.addr||'', 보증기산기준:s.wStartBasis||'준공일', 보증기산일:wStartOf(s)||'', 보증만료일:wEndOf(s)?ymd(wEndOf(s)):'', 만료일수동:s.wEndManual?'Y':'', pourpay연결:s.pp?'Y':'', pourpay완료일:s.ppDone||'', 확인대기:s.wait?'Y':''})));
+  add('현장', Object.values(SITES).map(s=>({현장명:s.name, 업체명:s.co, ERP코드:s.code||'', 계약유형:s.ct||'', 준공일:s.comp, 보증기간:s.wy, 집행:s.spent||'', 공종:s.gong||'', 면적:s.area||'', 시공소장:s.bld, 주소:s.addr||'', 보증기산기준:s.wStartBasis||'준공일', 보증기산일:wStartOf(s)||'', 보증만료일:wEndOf(s)?ymd(wEndOf(s)):'', 만료일수동:s.wEndManual?'Y':'', pourpay연결:s.pp?'Y':'', pourpay완료일:s.ppDone||'', 확인대기:s.wait?'Y':''})));
   add('접수', ITEMS.map(i=>({접수번호:i.id, 현장:i.site, 접수일:ymd(i.rcvAt), 접수자:i.rc, 단계:`${i.st} ${STAGES[i.st]}`, 부위:partTx(i), 현상:phTx(i), 상세:i.txt||'', 연락자유형:(i.caller||{}).type||'', 연락자:(i.caller||{}).name||'', 연락처:(i.caller||{}).phone||'', 관리사무소연락처:(i.caller||{}).office||'', 처리완료일:i.doneAt||'', 진행내용:(i.notes||[]).slice().sort((a,b)=>(a.d||'').localeCompare(b.d||'')).map(n=>`${n.d} ${n.txt}`).join('\n'), 처리소장:hdTx(i), 원인:czTx(i), 부담:i.b?i.b[0]:'', 근거:i.b?i.b[1]:'', 조정사유:i.b&&i.b[2]||'', 일당:i.labRate||'', 시공인원:i.labCnt||'', 노임:i.lab||0, 복구비:costParts(i).rst, 기타경비:costParts(i).etc, 기타항목:extrasOf(i).map(e=>`${e.t==='기타'?e.name:e.t} ${e.amt}${e.our?'(당사지급)':''}${e.rcpt&&e.rcpt.length?' 영수증'+e.rcpt.length:''}`).join('; '), 당사지급:ourPay(i), 시공사몫:i.sh||0, 기안번호:i.draftNo||'', 지급일:i.paidAt?ymd(i.paidAt):'', '2차피해':(i.dmg||[]).map(d=>d.join('/')).join('; '), 사진수:(i.photos||[]).length, 확약서:pledgeLbl(i), 확약서발송일:(i.pledge||{}).sentAt||'', 확약서서명일:(i.pledge||{}).signedAt||'', 확약서서명본:pledgeFiles(i).length})));
   add('자재출고', MATS.map(m=>({일자:ymd(m.date), 현장:m.site, 품목:m.item, 단위:m.unit, 수량:m.qty, 금액:m.amt})));
   add('과거노임', HIST.filter(h=>h.lab).map(h=>({지급일:ymd(h.date), 현장:h.site, 노임:h.lab})));
@@ -3076,16 +3065,12 @@ function conOf(name){ const k=nkey(name); return k ? (allCons().find(c=>nkey(c.n
 function workerNames(){ return [...new Set([...allMgrs().map(m=>m.name), ...CFG.workers])].filter(Boolean).sort((a,b)=>a.localeCompare(b,'ko')); }
 
 /* ── pour-pay 현장 → 하자 현장 후보 ── */
-/* 완료 판정 (2026-11-04 사용자 결정) : 공정률 100% + 컨설팅 잔금 계산서 발행일 입력 — 입금일·노무비 입금은 보지 않음
-   잔금 회차(type balance 또는 이름 「잔금」)가 없으면 컨설팅 회차 전부에 발행일이 있어야 함 */
+/* 완료 판정 (2026-12-14 사용자 결정) : 준공만 — pour-pay 준공일(endDate)이 오늘 이전이면 가져오기 대상
+   (이전 기준 「공정률 100% + 잔금 계산서 발행」은 확정매출을 쓰던 때의 조건이라 삭제 · 매출은 가져오지 않고 준공일만 적용) */
 function ppBal(s){ const cp=toArr(s.consultingPays); return cp.filter(p=>p.type==='balance'||/잔금/.test(p.name||'')); }
-function ppIsDone(s){
-  if((Number(s.progress)||0)<100) return false;
-  const cp=toArr(s.consultingPays), b=ppBal(s);
-  return b.length ? b.every(p=>p.issueDate) : (cp.length>0 && cp.every(p=>p.issueDate));
-}
-function ppDoneDate(s){ const b=ppBal(s), L=(b.length?b:toArr(s.consultingPays)).map(p=>p.issueDate).filter(Boolean).sort(); return L.length?L[L.length-1]:''; }   // 잔금 계산서 발행일
-/* 확정매출 = pour-pay 대금현황 탭 「컨설팅 총액」과 같은 산식 (저장값 consultingTotal은 쓰지 않음) */
+function ppIsDone(s){ const d=String(s.endDate||'').slice(0,10); return /^\d{4}-\d{2}-\d{2}$/.test(d) && d<=ymd(TODAY); }
+function ppDoneDate(s){ return String(s.endDate||'').slice(0,10); }   // 준공일
+/* (미사용) 확정매출 = pour-pay 대금현황 탭 「컨설팅 총액」과 같은 산식 — 2026-12-14 매출 가져오기 삭제 */
 function ppRev(s){
   const lab=toArr(s.constructions).reduce((a,c)=>a+(Number(c.cost)||0),0)+(Number(s.extraLabor)||0);
   const exp=toArr(s.expenses).reduce((a,e)=>a+(Number(e.amount)||0),0);
@@ -3095,15 +3080,15 @@ function ppWy(s){ const t=String(s.warranty||''); const m=t.match(/(\d+(?:\.\d+)
 function ppBlds(s){ const by={}; PP.mgrs.forEach(m=>by[m.id]=m); return [...new Set(PP.sm.filter(x=>x.siteId===s.id).map(x=>by[x.mgrId]&&(by[x.mgrId].name||'').trim()).filter(Boolean))]; }
 function ppRow(s){
   const cs=toArr(s.constructions);
-  return {id:s.id, nm:(s.name||'').trim(), co:(s.contractor||'').trim(), ct:s.isTechConsulting?'기술자문컨설팅':'컨설팅', comp:s.endDate||'', wy:ppWy(s), rev:ppRev(s),
+  return {id:s.id, nm:(s.name||'').trim(), co:(s.contractor||'').trim(), ct:s.isTechConsulting?'기술자문컨설팅':'컨설팅', comp:s.endDate||'', wy:ppWy(s),
     blds:ppBlds(s), addr:s.address||'', gong:[...new Set(cs.map(c=>c.name).filter(Boolean))].join('·')||'기타', area:cs.reduce((a,c)=>a+(Number(c.qty)||0),0)||null,
     done:ppDoneDate(s), composite:!!s.isTechComposite};
 }
-function ppSnapOf(r){ return {comp:r.comp, rev:r.rev, blds:r.blds.join(', '), co:r.co}; }
+function ppSnapOf(r){ return {comp:r.comp, blds:r.blds.join(', '), co:r.co}; }
 function ppScan(){
   const linked={}; Object.values(SITES).forEach(x=>{ if(x.pp) linked[x.pp]=x.name; });
   const cons = PP.sites.filter(s=>(s.siteType||'consulting')==='consulting');
-  const done = cons.filter(ppIsDone).map(ppRow), notDone = cons.filter(s=>!ppIsDone(s) && s.endDate);
+  const done = cons.filter(ppIsDone).map(ppRow), notDone = cons.filter(s=>!ppIsDone(s) && s.endDate);   // notDone = 준공 예정(준공일이 오늘 이후)
   const pend=[], chg=[];
   done.forEach(r=>{
     if(linked[r.id]){ const s=SITES[linked[r.id]], a={...(s.ppSnap||{}), nm:s.ppNm||s.name}, b={...ppSnapOf(r), nm:r.nm};
@@ -3125,18 +3110,17 @@ function ppScan(){
 const ppQual = n => (String(n||'').match(/\(.*?\)/g)||[]).map(x=>x.replace(/\s/g,'')).join('');
 function ppSafeMatch(r, n){ const s=SITES[n]||{}, fam=c=>c==='기술자문'?'직영':'컨설팅';
   if(s.ct && r.ct && fam(s.ct)!==fam(r.ct)) return false;                            // 기술자문(직영) 현장 ↔ pour-pay 컨설팅은 다른 계약
-  if(s.rev && s.rev===r.rev) return true;                                            // 확정매출이 같으면 같은 현장
   if(ppQual(n)!==ppQual(r.nm)) return false;                                         // 괄호 구분이 다르면 다른 공사·계약
   if(s.comp && r.comp && Math.abs(new Date(s.comp)-new Date(r.comp))>60*864e5) return false;   // 준공일 두 달 넘게 차이
   return true; }
-function ppCandTx(n){ const s=SITES[n]||{}; return `${n} (${s.wait?'확인 대기':'등록 현장'}${s.comp?' · 준공 '+s.comp.slice(0,7).replace('-','.'):''}${s.rev?' · '+won(s.rev)+'원':''}${s.ct?' · '+s.ct:''})`; }
+function ppCandTx(n){ const s=SITES[n]||{}; return `${n} (${s.wait?'확인 대기':'등록 현장'}${s.comp?' · 준공 '+s.comp.slice(0,7).replace('-','.'):''}${s.ct?' · '+s.ct:''})`; }
 function ppPick(k, v){ const r=PPI.rows[k]; r.match=v||null; r.matchWait=!!(v&&SITES[v]&&SITES[v].wait); drawPPImport(); }
 function rowIssues(r){ const e=[]; if(r.conflict) e.push('이름 중복'); if(!r.blds.length) e.push('시공소장'); return e; }   // 준공일·보증기간은 비워 두고 등록 가능
 
 /* ── 가져오기 서랍 ── */
 let PPI = null;
 function openPPImport(){
-  if(PP.st!=='ok'){ openDrawer(`<div class="dh"><div class="k">pour-pay 연동</div><h3>완료 현장 가져오기</h3><div class="m">pour-pay에서 공정률 100%이고 잔금 계산서가 발행된 컨설팅 현장을 하자 현장으로 등록합니다</div><button class="x" aria-label="닫기" onclick="closeDrawer()">×</button></div>
+  if(PP.st!=='ok'){ openDrawer(`<div class="dh"><div class="k">pour-pay 연동</div><h3>완료 현장 가져오기</h3><div class="m">pour-pay에서 준공된 컨설팅 현장을 하자 현장으로 등록합니다</div><button class="x" aria-label="닫기" onclick="closeDrawer()">×</button></div>
       <div class="db"><div class="dsec">${PP.st==='loading'||PP.st==='idle'?'<p class="cap">pour-pay 읽는 중… 잠시 후 다시 눌러 주세요</p>':`<div class="alert warn"><b>pour-pay에 연결하지 못했습니다</b> — ${esc(PP.err)}<br>pour-pay Firebase 콘솔의 승인된 도메인과 Realtime Database 읽기 규칙을 확인하세요.</div>`}
       <button class="btn btn-line sm" onclick="ppLoad(true).then(openPPImport)" style="margin-top:12px">다시 읽기</button></div></div>
       <div class="df"><button class="btn btn-ghost" onclick="closeDrawer()">닫기</button></div>`); return; }
@@ -3150,30 +3134,27 @@ function drawPPImport(sc){
   const R=PPI.rows, sel=R.filter(r=>r.on), bad=sel.filter(r=>rowIssues(r).length);
   const wyOpt = r => `<option value="">미입력</option><option value="none" ${r.wNone?'selected':''}>해당 없음 (보증 없음)</option>${wyList(r.wy).map(y=>`<option ${!r.wNone&&r.wy==y?'selected':''} value="${y}">${y}년</option>`).join('')}`;
   openDrawer(`<div class="dh"><div class="k">pour-pay 연동 · 읽기 전용</div><h3>완료 현장 가져오기</h3>
-      <div class="m">pour-pay에서 공정률 100% · 잔금 계산서 발행된 컨설팅 현장 ${sc.done.length}곳 · 마지막 읽기 ${PP.at?hhmm(PP.at):'—'} · 확정매출 = 컨설팅 총액(총 공사금액 − 노무비 − 기타경비)</div>
+      <div class="m">pour-pay에서 준공된 컨설팅 현장 ${sc.done.length}곳 · 마지막 읽기 ${PP.at?hhmm(PP.at):'—'} · 준공일만 가져오고 금액은 가져오지 않습니다</div>
       <button class="x" aria-label="닫기" onclick="closeDrawer()">×</button></div>
     <div class="db"><div class="dsec">
-      <div class="ppyrs"><span class="cap">준공연도별 완료 현장</span>${Object.entries(yr).sort().map(([y,n])=>`<span class="stt st-end">${y} · ${n}곳</span>`).join('')}</div>
-      ${sc.notDone.length?`<p class="cap" style="margin:8px 0 0">준공일은 있지만 아직 완료되지 않은 현장 ${sc.notDone.length}곳은 가져오지 않습니다 — 그 사이 하자가 나면 접수 화면의 간이 등록(확인 대기)으로 받고, 완료 후 여기서 연결합니다.</p>`:''}
+      <div class="ppyrs"><span class="cap">준공연도별 준공 현장</span>${Object.entries(yr).sort().map(([y,n])=>`<span class="stt st-end">${y} · ${n}곳</span>`).join('')}</div>
+      ${sc.notDone.length?`<p class="cap" style="margin:8px 0 0">준공 예정일이 아직 오지 않은 현장 ${sc.notDone.length}곳은 가져오지 않습니다 — 준공일이 지나면 여기에 나타납니다.</p>`:''}
     </div>
     ${PPI.chg.length?`<div class="dsec"><h4>변경 있음 ${PPI.chg.length}곳 <span class="cap" style="font-weight:400">이미 등록한 현장의 pour-pay 값이 바뀌었습니다 · 누르기 전에는 반영되지 않습니다</span></h4>
-      <div class="uptbl"><table class="ct"><thead><tr><th>현장</th><th>바뀐 항목</th><th style="width:90px"></th></tr></thead><tbody>${PPI.chg.map((c,k)=>`<tr><td>${esc(c.site)}</td><td>${c.diff.map(f=>`${{comp:'준공일',rev:'확정매출',blds:'시공소장',co:'시공사',nm:'현장명'}[f]} ${f==='rev'?won(c.a[f]):esc(c.a[f]??'—')} → <b>${f==='rev'?won(c.b[f]):esc(c.b[f])}</b>`).join('<br>')}</td><td><button class="btn btn-line sm" onclick="ppApplyChg(${k})">${c.diff.includes('nm')?'이름까지 반영':'반영'}</button></td></tr>`).join('')}</tbody></table></div></div>`:''}
+      <div class="uptbl"><table class="ct"><thead><tr><th>현장</th><th>바뀐 항목</th><th style="width:90px"></th></tr></thead><tbody>${PPI.chg.map((c,k)=>`<tr><td>${esc(c.site)}</td><td>${c.diff.map(f=>`${{comp:'준공일',blds:'시공소장',co:'시공사',nm:'현장명'}[f]} ${esc(c.a[f]??'—')} → <b>${esc(c.b[f])}</b>`).join('<br>')}</td><td><button class="btn btn-line sm" onclick="ppApplyChg(${k})">${c.diff.includes('nm')?'이름까지 반영':'반영'}</button></td></tr>`).join('')}</tbody></table></div></div>`:''}
     <div class="dsec"><h4>새로 가져올 현장 ${R.length}곳</h4>
-      ${R.length?`<p class="cap" style="margin-bottom:10px">빨간 칸은 pour-pay에 값이 없는 항목입니다 · 시공소장은 채워야 등록되고, 준공일·보증기간은 비워 두고 등록한 뒤 확인되면 현장 수정에서 채울 수 있습니다 · 확정매출이 마이너스인 현장은 하자예산 0원으로 등록합니다(준공 현장이라 하자 접수는 가능) · 같은 이름의 확인 대기 현장이 있으면 그 현장에 연결해 정식 등록합니다</p>
-      <div class="uptbl pptbl"><table class="ct"><thead><tr><th style="width:34px"><input type="checkbox" ${sel.length===R.length?'checked':''} onchange="PPI.rows.forEach(r=>r.on=this.checked);drawPPImport()"></th><th>현장 · 시공사</th><th style="width:118px">유형</th><th style="width:150px">준공일</th><th style="width:96px">보증</th><th class="amt" style="width:140px">확정매출(원)</th><th class="amt" style="width:104px">하자예산(원)</th><th style="width:150px">시공소장</th><th style="width:96px">완료일</th></tr></thead><tbody>
+      ${R.length?`<p class="cap" style="margin-bottom:10px">빨간 칸은 pour-pay에 값이 없는 항목입니다 · 시공소장은 채워야 등록되고, 준공일·보증기간은 비워 두고 등록한 뒤 확인되면 현장 수정에서 채울 수 있습니다 · 같은 이름의 확인 대기 현장이 있으면 그 현장에 연결해 정식 등록합니다</p>
+      <div class="uptbl pptbl"><table class="ct"><thead><tr><th style="width:34px"><input type="checkbox" ${sel.length===R.length?'checked':''} onchange="PPI.rows.forEach(r=>r.on=this.checked);drawPPImport()"></th><th>현장 · 시공사</th><th style="width:118px">유형</th><th style="width:150px">준공일</th><th style="width:96px">보증</th><th style="width:150px">시공소장</th></tr></thead><tbody>
       ${R.map((r,k)=>{ const is=rowIssues(r); return `<tr class="${r.on?'':'off'}"><td><input type="checkbox" ${r.on?'checked':''} onchange="PPI.rows[${k}].on=this.checked;drawPPImport()"></td>
         <td><b>${esc(r.nm)}</b>${r.composite?' <span class="tg tg-swap">복합</span>':''}<small class="d2">${esc(r.co||'시공사 없음')}${r.match&&!(r.cand&&r.cand.length)?` · <b style="color:var(--sky)">${r.matchWait?'확인 대기 현장':'기존 등록 현장'} 「${esc(r.match)}」에 연결</b>`:''}${(r.cand&&r.cand.length)?`<select class="sel mini ppcand" onchange="ppPick(${k},this.value)"><option value="" ${!r.match?'selected':''} ${r.exact?'disabled':''}>${r.exact?'새 현장 (같은 이름 현장이 있어 불가)':'새 현장으로 등록'}</option>${r.cand.map(n=>`<option value="${esc(n)}" ${r.match===n?'selected':''}>연결 → ${esc(ppCandTx(n))}</option>`).join('')}</select>`:''}${(r.cand&&r.cand.length&&!r.match)?`<span class="warn">비슷한 현장이 있습니다 — 같은 공사면 연결을 고르세요</span>`:''}${r.conflict?`<br><b class="warn" style="color:var(--warn-tx)">이름 중복 — ${esc(r.conflict)} · pour-pay에서 현장명을 구분(예: (2))한 뒤 다시 읽으세요</b>`:''}</small></td>
         <td>${r.ct}</td>
         <td>${!/^\d{4}-\d{2}-\d{2}$/.test(r.comp||'')?`<input type="date" class="inp mini bad" title="비워 두고 등록해도 됩니다" onchange="PPI.rows[${k}].comp=this.value;ppFix(${k})">`:r.comp.replace(/-/g,'.')}</td>
         <td><select class="sel mini ${r.wy||r.wNone?'':'bad'}" onchange="wySet(PPI.rows[${k}],this.value);ppFix(${k})">${wyOpt(r)}</select></td>
-        <td class="amt ${r.rev>0?'':'neg'}">${won(r.rev)}${r.rev>0?'':'<small class="d2">마이너스 현장</small>'}</td>
-        <td class="amt">${won(budgetOf(r.rev,r.ct))}${r.rev>0?'':'<small class="d2">0원 편성</small>'}</td>
-        <td>${r.blds.length?esc(r.blds.join(', ')):`<input class="inp mini bad" list="dlWp" placeholder="이름" onchange="PPI.rows[${k}].blds=this.value.split(/\\s*,\\s*/).filter(Boolean);ppFix(${k})">`}</td>
-        <td>${r.done?r.done.slice(2).replace(/-/g,'.'):'—'}</td></tr>`; }).join('')}
+        <td>${r.blds.length?esc(r.blds.join(', ')):`<input class="inp mini bad" list="dlWp" placeholder="이름" onchange="PPI.rows[${k}].blds=this.value.split(/\\s*,\\s*/).filter(Boolean);ppFix(${k})">`}</td></tr>`; }).join('')}
       </tbody></table><datalist id="dlWp">${WORKERS.map(w=>`<option value="${esc(w)}">`).join('')}</datalist></div>`
       :'<p class="empty">새로 가져올 완료 현장이 없습니다</p>'}
     </div></div>
-    <div class="df">${bad.length?`<span class="cap" style="margin-right:auto;color:var(--warn-tx)">선택한 ${bad.length}곳에 빈 칸이 있습니다</span>`:''}<button class="btn btn-ghost" onclick="closeDrawer()">닫기</button><button class="btn btn-pri" ${sel.length&&!bad.length?'':'disabled'} onclick="ppCommit()">${sel.length?`${sel.length}곳 등록 · 예산 ${won(sel.reduce((a,r)=>a+budgetOf(r.rev,r.ct),0))}원`:'등록'}</button></div>`);
+    <div class="df">${bad.length?`<span class="cap" style="margin-right:auto;color:var(--warn-tx)">선택한 ${bad.length}곳에 빈 칸이 있습니다</span>`:''}<button class="btn btn-ghost" onclick="closeDrawer()">닫기</button><button class="btn btn-pri" ${sel.length&&!bad.length?'':'disabled'} onclick="ppCommit()">${sel.length?`${sel.length}곳 등록`:'등록'}</button></div>`);
   drawer.classList.add('wide');
 }
 /* 보증기간 선택 — 「해당 없음」은 하자보증 없는 현장(wNone) (2026-11-17) */
@@ -3184,16 +3165,16 @@ async function ppCommit(){
   try{
     for(let i=0;i<ok.length;i+=300){ const bt=DB.batch();
       ok.slice(i,i+300).forEach(r=>{ const nm=r.match||r.nm, ex=SITES[nm];
-        const data={name:nm, co:r.co, ct:r.ct, comp:r.comp||null, wy:r.wNone?null:(r.wy||null), wNone:!!r.wNone, rev:r.rev, gong:r.gong, area:r.area, blds:r.blds, bld:r.blds.join(', '), addr:r.addr,
+        const data={name:nm, co:r.co, ct:r.ct, comp:r.comp||null, wy:r.wNone?null:(r.wy||null), wNone:!!r.wNone, gong:r.gong, area:r.area, blds:r.blds, bld:r.blds.join(', '), addr:r.addr,
           pp:r.id, ppNm:r.nm, ppDone:r.done||null, ppSnap:r.snap, wait:false, updatedAt:iso()};
         if(!ex){ data.createdAt=iso(); data.wStartBasis='준공일'; }
         bt.set(DB.collection('sites').doc(sid(nm)), data, {merge:true}); });
       await bt.commit(); }
   }catch(e){ toast('등록 실패 · '+(e.code||e.message)); return; }
-  closeDrawer(); toast(`pour-pay 완료 현장 ${ok.length}곳 등록 · 하자예산 ${won(ok.reduce((a,r)=>a+budgetOf(r.rev,r.ct),0))}원 편성${ok.some(r=>!(r.rev>0))?` (마이너스 현장 ${ok.filter(r=>!(r.rev>0)).length}곳은 0원)`:''}`);
+  closeDrawer(); toast(`pour-pay 준공 현장 ${ok.length}곳 등록`);
 }
 async function ppApplyChg(k){
-  const c=PPI.chg[k]; if(!c) return; const b=c.b, snap={comp:b.comp, rev:b.rev, blds:b.blds, co:b.co}, patch={ppSnap:snap, ppNm:b.nm, updatedAt:iso()};
+  const c=PPI.chg[k]; if(!c) return; const b=c.b, snap={comp:b.comp, blds:b.blds, co:b.co}, patch={ppSnap:snap, ppNm:b.nm, updatedAt:iso()};
   c.diff.forEach(f=>{ if(f==='nm') return; if(f==='blds'){ patch.blds=b.blds.split(/\s*,\s*/).filter(Boolean); patch.bld=b.blds; } else patch[f]=b[f]; });
   try{
     if(c.diff.includes('nm') && b.nm!==c.site){   /* 현장명 변경 — 현장 문서를 새 이름으로 옮기고 접수 건의 현장명도 함께 바꿈 */
@@ -3298,14 +3279,13 @@ function openSiteForm(nm, formal){
   window.FG = nm ? gongsOf(s).filter(g=>g!=='기타'||gongsOf(s).length===1||s.gongNote) : [];   // 기타 내용이 있으면 기타 유지
   const basis = v('wStartBasis','준공일');
   openDrawer(`<div class="dh"><div class="k">${mode==='new'?'현장 마스터 · 신규':mode==='formal'?'확인 대기 → 정식 등록':'현장 마스터 · 수정'}</div><h3>${mode==='new'?'현장 등록':esc(nm)}</h3>
-      <div class="m">${mode==='formal'?`간이 등록 ${(s.reg||'').replace(/-/g,'.')} · 비어 있는 계약유형·확정매출액을 채우면 하자예산이 편성됩니다`:'준공 시점에 등록 · 하자예산은 확정매출액 × 적용률로 자동 계산'}${s.pp?` · <b>pour-pay 연결</b>${s.ppDone?` (완료 ${s.ppDone.replace(/-/g,'.')})`:''}`:''}</div>
+      <div class="m">${mode==='formal'?`간이 등록 ${(s.reg||'').replace(/-/g,'.')} · 계약유형·시공소장을 채우면 정식 등록됩니다`:'준공 시점에 등록 · 준공일·보증기간으로 하자보증과 부담 구간을 계산'}${s.pp?` · <b>pour-pay 연결</b>${s.ppDone?` (완료 ${s.ppDone.replace(/-/g,'.')})`:''}`:''}</div>
       <button class="x" aria-label="닫기" onclick="closeDrawer()">×</button></div>
     <div class="db"><div class="dsec">
       <div class="field"><label>현장명 *</label><input class="inp" id="fNm" value="${esc(nm||'')}" ${nm?'readonly':''} oninput="dupCheck()"><div id="dup"></div></div>
       <div class="g2"><div class="field"><label>업체명 (시공사) *</label><input class="inp" id="fCo" list="dlCo" value="${esc(v('co'))}"><datalist id="dlCo">${allCons().map(c=>`<option value="${esc(c.name)}">`).join('')}</datalist></div>
       <div class="field"><label>ERP 프로젝트코드</label><input class="inp" id="fCode" value="${esc(v('code'))}" placeholder="비워 두면 자재 출고 업로드 때 채움"></div></div>
-      <div class="field"><label>계약유형 *</label><div class="ctp" id="fCt">${['컨설팅','기술자문컨설팅','기술자문'].map(c=>`<button type="button" class="${s.ct===c?'on':''}" onclick="pickCt(this)" data-v="${c}">${c}<small>${c==='기술자문'?'1.5%':'3%'}</small></button>`).join('')}</div><p class="cap" style="margin-top:6px">특허료 현장은 하자예산 편성 대상이 아니므로 등록하지 않습니다</p></div>
-      <div class="field"><label>확정매출액 (원) *</label><input class="inp amt-in" id="fRev" inputmode="numeric" value="${s.rev!=null&&s.rev!==''?won(s.rev):''}" oninput="const v=this.value.replace(/[^0-9-]/g,'').replace(/(?!^)-/g,'');this.value=v&&v!=='-'?Number(v).toLocaleString('ko-KR'):v;calcBudget()"><p class="cap" style="margin-top:6px">마이너스 현장은 앞에 - 를 붙여 입력 · 하자예산은 0원으로 편성됩니다</p></div>
+      <div class="field"><label>계약유형 *</label><div class="ctp" id="fCt">${['컨설팅','기술자문컨설팅','기술자문'].map(c=>`<button type="button" class="${s.ct===c?'on':''}" onclick="pickCt(this)" data-v="${c}">${c}</button>`).join('')}</div><p class="cap" style="margin-top:6px">특허료 현장은 등록 대상이 아닙니다</p></div>
       <div class="g2"><div class="field"><label>공종 <span class="cap">(여러 개 선택 가능)</span></label><div class="ptg" id="fGongs">${GONG_LIST.map(g=>`<button type="button" data-g="${g}" class="${FG.includes(g)?'on':''}" onclick="const k=FG.indexOf(this.dataset.g);if(k<0)FG.push(this.dataset.g);else FG.splice(k,1);this.classList.toggle('on',k<0);if(this.dataset.g==='기타'){const n=document.getElementById('fGongN');n.style.display=k<0?'':'none';if(k<0)n.focus();}">${g}</button>`).join('')}</div>
         <input class="inp" id="fGongN" placeholder="기타 공종 내용 (예: 외벽 도장, 실링)" value="${esc(s.gongNote||'')}" style="display:${FG.includes('기타')?'':'none'};margin-top:8px"></div>
       <div class="field"><label>면적 (㎡)</label><input class="inp" id="fArea" inputmode="numeric" value="${v('area')}"></div></div>
@@ -3315,7 +3295,6 @@ function openSiteForm(nm, formal){
     <div class="dsec"><h4>하자보증</h4>
       <div class="g2"><div class="field"><label>준공일 <span class="cap">(모르면 비워 두기)</span></label><input class="inp" type="date" id="fComp" value="${v('comp')}" oninput="calcBudget()"></div>
       <div class="field"><label>보증기간 (년)</label><label class="tgl" style="display:inline-flex;margin-left:8px"><input type="checkbox" id="fWn0" ${s.wNone?'checked':''} onchange="calcBudget()"> 하자보증 없음</label><select class="sel" id="fWy" oninput="calcBudget()"><option value="" ${(nm?(s.wy||''):5)===''?'selected':''}>미입력</option>${wyList(nm?s.wy:5).map(y=>`<option value="${y}" ${(nm?(s.wy||''):5)==y?'selected':''}>${y}</option>`).join('')}</select></div></div>
-      <div class="field" id="fByrW"><label>예산연도 <span class="cap">(준공일을 모를 때 · 하자예산을 넣을 연도)</span></label><select class="sel" id="fByr" onchange="calcBudget()"><option value="">선택 안 함</option>${byrList(s.byr).map(y=>`<option value="${y}" ${Number(s.byr)===y?'selected':''}>${y}년</option>`).join('')}</select><p class="cap" style="margin-top:6px">준공일을 입력하면 준공 연도로 귀속되어 이 칸은 쓰지 않습니다</p></div>
       <div class="g2"><div class="field"><label>보증 기산 기준</label><select class="sel" id="fWb" onchange="calcBudget()">${W_BASIS.map(b=>`<option ${basis===b?'selected':''}>${b}</option>`).join('')}</select></div>
       <div class="field"><label>보증 기산일</label><input class="inp" type="date" id="fWs" value="${basis==='준공일'?v('comp'):v('wStart')}" oninput="calcBudget()"></div></div>
       <div class="field" id="fWnW"><label>기산 기준 메모 (기타일 때)</label><input class="inp" id="fWn" value="${esc(v('wNote'))}" placeholder="예: 입주자대표회의 인수인계일"></div>
@@ -3332,53 +3311,52 @@ function formW(){
   const comp=g('fComp').value, wy=wNone? null : Number(g('fWy').value)||null, basis=g('fWb').value, man=wNone? false : g('fWm').checked;
   const ws=g('fWs'); if(basis==='준공일'){ ws.value=comp; ws.disabled=true; } else ws.disabled=false;
   g('fWnW').style.display = basis==='기타'?'':'none';
-  g('fByrW').style.display = comp?'none':'';   /* 예산연도는 준공일이 비었을 때만 */
   const start = basis==='준공일'? comp : ws.value;
   const auto = wCalcEnd(start, wy), we=g('fWe');
   we.readOnly=!man; if(!man) we.value = auto? ymd(auto) : '';
-  return {comp, wy, basis, start, man, end: man&&we.value? new Date(we.value) : auto, auto, wNone, byr: comp? null : Number(g('fByr').value)||null};
+  return {comp, wy, basis, start, man, end: man&&we.value? new Date(we.value) : auto, auto, wNone};
 }
 function calcBudget(){
-  const ct=(document.querySelector('#fCt button.on')||{}).dataset?.v, rev=Number((document.getElementById('fRev').value||'').replace(/,/g,''))||0;
-  const w=formW(), r=rate(ct), b= r&&document.getElementById('fRev').value.trim()? budgetOf(rev,ct):null;
+  const ct=(document.querySelector('#fCt button.on')||{}).dataset?.v;
+  const w=formW();
   let zoneTx = w.wNone? '하자보증 없음 — 부담은 접수 건마다 직접 판정' : !w.comp? '준공일 입력 후 계산' : !w.end? '보증기간 입력 후 계산' : '—';
   if(w.comp && w.end){
     if(ct==='기술자문' || w.wy<=3) zoneTx = `전 기간 시공소장 (~${fmtD(w.end)})`;
     else { const z3=addYears(new Date(w.comp),3).d; z3.setDate(z3.getDate()-1); zoneTx = `시공소장 ~${fmtD(z3)} (준공 후 3년) · 당사 ~${fmtD(w.end)}`; }
   }
-  document.getElementById('bud').innerHTML = `<h5>하자예산 · 보증 미리보기</h5><dl class="kv"><dt>적용률</dt><dd>${r?(r*100).toFixed(1)+'%':'계약유형 선택'}</dd><dt>하자예산</dt><dd><b class="num big">${b!==null?won(b)+'원':'—'}</b></dd>
+  document.getElementById('bud').innerHTML = `<h5>보증 미리보기</h5><dl class="kv">
     <dt>보증기간</dt><dd>${w.wNone?'<b>보증 없음</b>':`${w.start?fmtD(new Date(w.start)):'—'} ~ ${w.end?fmtD(w.end):'—'}`}${w.man&&w.auto&&w.end&&ymd(w.auto)!==ymd(w.end)?' <span class="tg tg-swap">수동</span>':''}</dd>
-    <dt>부담 구간</dt><dd>${zoneTx}</dd><dt>예산 귀속</dt><dd>${w.comp?w.comp.slice(0,4)+'년 준공 예산':w.byr?w.byr+'년 예산 (예산연도)':'준공일 미정 (입력하면 해당 연도로 귀속)'}</dd></dl>`;
+    <dt>부담 구간</dt><dd>${zoneTx}</dd><dt>준공연도</dt><dd>${w.comp?w.comp.slice(0,4)+'년 준공':'준공일 미정 (입력하면 해당 연도로 집계)'}</dd></dl>`;
 }
 async function saveSite(mode){
   const g=id=>document.getElementById(id).value.trim();
-  const nm=g('fNm'), ct=(document.querySelector('#fCt button.on')||{}).dataset?.v, rev=num(g('fRev')), blds=g('fBld').split(/\s*,\s*/).filter(Boolean), w=formW();
-  const miss=[]; if(!nm)miss.push('현장명'); if(!g('fCo'))miss.push('업체명'); if(!ct)miss.push('계약유형'); if(g('fRev')===''||g('fRev')==='-')miss.push('확정매출액'); if(!blds.length && !w.wNone)miss.push('시공소장');   /* 하자보증 없는 현장은 시공소장 없이도 저장 */
+  const nm=g('fNm'), ct=(document.querySelector('#fCt button.on')||{}).dataset?.v, blds=g('fBld').split(/\s*,\s*/).filter(Boolean), w=formW();
+  /* 정식 등록 조건 = 계약유형 + 시공소장 (확정매출 조건 삭제, 2026-12-14) */
+  const miss=[]; if(!nm)miss.push('현장명'); if(!g('fCo'))miss.push('업체명'); if(!ct)miss.push('계약유형'); if(!blds.length && !w.wNone)miss.push('시공소장');   /* 하자보증 없는 현장은 시공소장 없이도 저장 */
   if(w.basis!=='준공일' && !w.start) miss.push('보증 기산일'); if(w.man && !g('fWe')) miss.push('보증 만료일');
   if(miss.length){ toast('필수 항목을 입력하세요 — '+miss.join(', ')); return; }
   if(mode==='new' && SITES[nm]){ toast('같은 이름의 현장이 이미 등록되어 있습니다'); return; }
   const wasWait = SITES[nm] && SITES[nm].wait;
-  const data={name:nm, co:g('fCo'), code:g('fCode'), ct, comp:w.comp||null, wy:w.wy||null, rev, gongs:GONG_LIST.filter(x=>(window.FG||[]).includes(x)).length? GONG_LIST.filter(x=>FG.includes(x)) : ['기타'], gong:(GONG_LIST.filter(x=>(window.FG||[]).includes(x)).join('·')||'기타'), area:num(g('fArea'))||null, blds, bld:blds.join(', '), addr:g('fAddr'), gongNote:(window.FG||[]).includes('기타')?g('fGongN'):'',
+  const data={name:nm, co:g('fCo'), code:g('fCode'), ct, comp:w.comp||null, wy:w.wy||null, gongs:GONG_LIST.filter(x=>(window.FG||[]).includes(x)).length? GONG_LIST.filter(x=>FG.includes(x)) : ['기타'], gong:(GONG_LIST.filter(x=>(window.FG||[]).includes(x)).join('·')||'기타'), area:num(g('fArea'))||null, blds, bld:blds.join(', '), addr:g('fAddr'), gongNote:(window.FG||[]).includes('기타')?g('fGongN'):'',
     wStartBasis:w.basis, wStart:w.basis==='준공일'?null:w.start, wNote:w.basis==='기타'?g('fWn'):'', wEndManual:w.man, wEnd:w.man?g('fWe'):null, wNone:w.wNone, wait:false, updatedAt:iso()};
-  if(!w.comp) data.byr = w.byr;   /* 준공일이 있으면 예산연도는 건드리지 않음(준공 연도 우선) */
+  /* 확정매출(rev)·예산연도(byr)는 저장값 그대로 두고 화면에서만 뺌 (2026-12-14) */
   if(wasWait && SITES[nm].siteNote) data.siteNote = SITES[nm].siteNote.split(' · ').filter(t=>!/^정산 전/.test(t)).join(' · ');   /* 정식 등록하면 「정산 전」 안내는 지움 */
   if(mode==='new') data.createdAt=iso();
   try{ await DB.collection('sites').doc(sid(nm)).set(data,{merge:true}); }catch(e){ toast('저장 실패 · '+(e.code||e.message)); return; }
   closeDrawer();
-  const b=budgetOf(rev,ct);
-  toast(mode==='formal'||wasWait ? `정식 등록 완료 — 하자예산 ${won(b)}원 편성 · 걸린 접수가 비용 확인으로 진행할 수 있습니다` : mode==='new'? `${nm} 등록 — 하자예산 ${won(b)}원 (${data.comp?data.comp.slice(0,4)+'년 준공 예산':data.byr?data.byr+'년 예산':'준공일 미정'})` : '저장했습니다');
+  toast(mode==='formal'||wasWait ? `정식 등록 완료 — 걸린 접수가 비용 확인으로 진행할 수 있습니다` : mode==='new'? `${nm} 등록 (${data.comp?data.comp.slice(0,4)+'년 준공':'준공일 미정'})` : '저장했습니다');
 }
 
-/* ── 엑셀 일괄 등록 (하자보증 열 추가 · 뒤 4열은 선택 · 예산연도는 준공일을 모를 때만) ── */
-const XCOLS2 = ['현장명','업체명','ERP 프로젝트코드','계약유형','준공일','보증기간(년)','확정매출액','공종','면적(㎡)','시공소장','현장 주소','보증 기산기준','보증 기산일','보증 만료일','예산연도'];
+/* ── 엑셀 일괄 등록 (하자보증 열 추가 · 뒤 4열은 선택) — 확정매출액·예산연도 열 삭제 (2026-12-14) ── */
+const XCOLS2 = ['현장명','업체명','ERP 프로젝트코드','계약유형','준공일','보증기간(년)','공종','면적(㎡)','시공소장','현장 주소','보증 기산기준','보증 기산일','보증 만료일'];
 /* 예산연도 선택지 — 내년~2018년 + 저장된 값이 그 밖이면 함께 표시 */
 function byrList(cur){ const L=[]; for(let y=CY+1;y>=2018;y--) L.push(y); const n=Number(cur); if(n>0 && !L.includes(n)) L.push(n); return L.sort((a,b)=>b-a); }
 /* 엑셀 예산연도 읽기 — 2023 · 2023년 · 23 모두 허용 · 비우면 null · 형식이 틀리면 NaN */
 function byrOf(v){ const t=String(v??'').trim(); if(!t) return null; const m=t.match(/^(\d{2}|\d{4})\s*년?$/); if(!m) return NaN; const y=Number(m[1].length===2?'20'+m[1]:m[1]); return y>=2000&&y<=CY+1? y : NaN; }
 function dlTemplate(){
   if(typeof XLSX==='undefined'){ toast('엑셀 모듈을 불러오지 못했습니다 · 인터넷 연결을 확인하세요'); return; }
-  const ws = XLSX.utils.aoa_to_sheet([XCOLS2,['예시)OO마을1단지','OO건설','01234','컨설팅','2023-06-30',5,640000000,'슬라브(듀얼)',12300,'홍길동','경기도 OO시 OO로 12','준공일','','','']]);
-  ws['!cols']=XCOLS2.map((c,i)=>({wch:[20,14,14,14,12,10,14,12,10,14,24,16,12,12,10][i]}));
+  const ws = XLSX.utils.aoa_to_sheet([XCOLS2,['예시)OO마을1단지','OO건설','01234','컨설팅','2023-06-30',5,'슬라브(듀얼)',12300,'홍길동','경기도 OO시 OO로 12','준공일','','']]);
+  ws['!cols']=XCOLS2.map((c,i)=>({wch:[20,14,14,14,12,10,12,10,14,24,16,12,12][i]}));
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '현장마스터'); XLSX.writeFile(wb, '하자현장_일괄등록양식.xlsx');
 }
 function readUpload(file){
@@ -3393,12 +3371,11 @@ function readUpload(file){
     UP = rows.filter(r=>String(r['현장명']).trim() && !String(r['현장명']).startsWith('예시)')).map(r=>{ XCOLS2.forEach(k=>{ if(r[k]===undefined) r[k]=''; });
       const blds=String(r['시공소장']).split(/\s*,\s*/).filter(Boolean), basis=String(r['보증 기산기준']||'').trim()||'준공일';
       const o = {nm:String(r['현장명']).trim(), co:String(r['업체명']).trim(), code:String(r['ERP 프로젝트코드']).trim(), ct:ctNorm(String(r['계약유형']).trim()), comp:dt(r['준공일'])||null, wy:Number(r['보증기간(년)'])||null,
-        rev:num(r['확정매출액']), gong:String(r['공종']??'').trim(), gongs:gtoks(r['공종']??''), area:Number(r['면적(㎡)'])||null, blds, bld:blds.join(', '), addr:String(r['현장 주소']||'').trim(),
-        wStartBasis:W_BASIS.includes(basis)?basis:'기타', wStart:dt(r['보증 기산일'])||null, wEnd:dt(r['보증 만료일'])||null, wNote:W_BASIS.includes(basis)?'':basis, byr:byrOf(r['예산연도'])};
+        gong:String(r['공종']??'').trim(), gongs:gtoks(r['공종']??''), area:Number(r['면적(㎡)'])||null, blds, bld:blds.join(', '), addr:String(r['현장 주소']||'').trim(),
+        wStartBasis:W_BASIS.includes(basis)?basis:'기타', wStart:dt(r['보증 기산일'])||null, wEnd:dt(r['보증 만료일'])||null, wNote:W_BASIS.includes(basis)?'':basis};
       o.wEndManual=!!o.wEnd; if(o.wStartBasis==='준공일') o.wStart=null;
-      const byrBad = Number.isNaN(o.byr); if(o.comp || byrBad) o.byr=null;   /* 준공일이 있으면 준공 연도 우선 */
-      const err=[]; if(!o.co)err.push('업체명'); if(o.ct==='특허료')err.push('특허료 현장은 편성 제외'); else if(!rate(o.ct))err.push('계약유형'); if(o.comp && !/^\d{4}-\d{2}-\d{2}$/.test(o.comp))err.push('준공일 형식'); if(String(r['확정매출액']).trim()==='')err.push('확정매출액'); if(!blds.length)err.push('시공소장');
-      if(o.wStartBasis!=='준공일' && !/^\d{4}-\d{2}-\d{2}$/.test(o.wStart||'')) err.push('보증 기산일'); if(o.wEnd && !/^\d{4}-\d{2}-\d{2}$/.test(o.wEnd)) err.push('보증 만료일'); if(byrBad && !o.comp) err.push('예산연도(예: 2023)');
+      const err=[]; if(!o.co)err.push('업체명'); if(o.ct==='특허료')err.push('특허료 현장은 등록 제외'); else if(!rate(o.ct))err.push('계약유형'); if(o.comp && !/^\d{4}-\d{2}-\d{2}$/.test(o.comp))err.push('준공일 형식'); if(!blds.length)err.push('시공소장');
+      if(o.wStartBasis!=='준공일' && !/^\d{4}-\d{2}-\d{2}$/.test(o.wStart||'')) err.push('보증 기산일'); if(o.wEnd && !/^\d{4}-\d{2}-\d{2}$/.test(o.wEnd)) err.push('보증 만료일');
       o.st = SITES[o.nm]? (SITES[o.nm].wait?'formal':'dup') : err.length? 'err':'new';
       if(o.st==='dup' && o.gongs.length && gongsOf(SITES[o.nm]).join('·')!==o.gongs.join('·')){ o.st='gong'; o.gFrom=gongsOf(SITES[o.nm]).join('·'); }   /* 이미 등록된 현장: 공종만 갱신 */
       if(GONLY && o.st==='err') o.st='skip';   /* 공종만 있는 파일(대조표): 미등록 현장은 오류 대신 건너뜀 */
@@ -3406,7 +3383,7 @@ function readUpload(file){
       return o; });
     const n = UP.filter(o=>o.st==='new'||o.st==='formal'||o.st==='gong').length, ng=UP.filter(o=>o.st==='gong').length;
     document.getElementById('upPrev').innerHTML = `<div class="upsum"><span class="stt st-ok">등록 ${n-ng}</span>${ng?`<span class="stt st-ok">공종 갱신 ${ng}</span>`:''}${GONLY?`<span class="stt st-end">미등록 현장 건너뜀 ${UP.filter(o=>o.st==='skip').length}</span>`:''}<span class="stt st-end">이미 등록 ${UP.filter(o=>o.st==='dup').length}</span><span class="stt st-over">오류 ${UP.filter(o=>o.st==='err').length}</span></div>
-      <div class="uptbl"><table class="ct"><thead><tr><th>현장명</th><th>계약유형</th><th>준공일</th><th>보증 만료</th><th class="amt">하자예산(원)</th><th>결과</th></tr></thead><tbody>${UP.map(o=>`<tr><td>${esc(o.nm)}${o.sim.length?`<small class="d2 warn">비슷한 현장: ${esc(o.sim.join(', '))}</small>`:''}</td><td>${esc(o.ct||'—')}</td><td>${o.comp||`<span class="cap">미입력${o.byr?` · ${o.byr}년 예산`:''}</span>`}</td><td>${(()=>{ const e=wEndOf(o); return e&&!isNaN(e)?fmtD(e):o.comp&&!o.wy?'<span class="cap">보증기간 미입력</span>':'—'; })()}</td><td class="amt">${rate(o.ct)?won(budgetOf(o.rev,o.ct)):'—'}</td>
+      <div class="uptbl"><table class="ct"><thead><tr><th>현장명</th><th>계약유형</th><th>준공일</th><th>보증 만료</th><th>결과</th></tr></thead><tbody>${UP.map(o=>`<tr><td>${esc(o.nm)}${o.sim.length?`<small class="d2 warn">비슷한 현장: ${esc(o.sim.join(', '))}</small>`:''}</td><td>${esc(o.ct||'—')}</td><td>${o.comp||'<span class="cap">미입력</span>'}</td><td>${(()=>{ const e=wEndOf(o); return e&&!isNaN(e)?fmtD(e):o.comp&&!o.wy?'<span class="cap">보증기간 미입력</span>':'—'; })()}</td>
       <td>${o.st==='new'?'<span class="stt st-ok">등록</span>':o.st==='formal'?'<span class="stt st-ok">확인 대기 → 정식 등록</span>':o.st==='gong'?`<span class="stt st-ok">공종 갱신 · ${esc(o.gFrom)} → ${esc(o.gongs.join('·'))}</span>`:o.st==='skip'?'<span class="stt st-end">미등록 현장 · 건너뜀</span>':o.st==='dup'?'<span class="stt st-end">건너뜀</span>':`<span class="stt st-over">오류 · ${o.err.join(', ')}</span>`}</td></tr>`).join('')}</tbody></table></div>`;
     const b=document.getElementById('upGo'); b.disabled=!n; b.textContent=n?(n-ng?`${n-ng}곳 등록`:'')+(n-ng&&ng?' · ':'')+(ng?`공종 ${ng}곳 갱신`:''):'등록';
   };
@@ -3415,19 +3392,19 @@ function readUpload(file){
 
 /* ── 준공일·보증기간 바로 입력 (접수 화면 · 접수 건 상세) ──
    영업이 접수하면서 확인한 준공일을 그 자리에서 저장 → 현장 마스터(sites)에 반영
-   → 하자예산 준공연도 귀속·보증 연차·책임 구간이 다시 계산되고,
+   → 준공연도·보증 연차·책임 구간이 다시 계산되고,
    이 현장의 4단계 이후 「부담 미정」 접수 건은 보증 기준으로 자동 판정 */
 function compForm(name){
   const s=SITES[name]; if(!s) return '';
   const mi=wMiss(s); if(!mi.length) return '';
-  /* 빈 값만 채움 — 이미 등록된 준공일·보증기간은 값만 보여주고, 바꾸려면 현장·예산 화면의 「수정」에서 */
+  /* 빈 값만 채움 — 이미 등록된 준공일·보증기간은 값만 보여주고, 바꾸려면 현장 화면의 「수정」에서 */
   const wyOpts=[1,2,3,4,5,6,7,8,9,10].map(n=>`<option value="${n}">${n}년</option>`).join('');
   const fixed = v => `<p style="margin:0;padding:9px 0;font-weight:600">${v}</p>`;
   return `<div class="compin" data-cf-site="${esc(name)}" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:10px">
     <div class="field" style="margin:0"><label>준공일</label>${s.comp?fixed(s.comp.replace(/-/g,'.')):`<input type="date" class="inp" data-cf="comp" max="${ymd(TODAY)}" style="min-width:0;width:170px">`}</div>
     <div class="field" style="margin:0"><label>하자보증</label>${s.wy?fixed(s.wy+'년'):`<select class="sel" data-cf="wy" style="min-width:0;width:100px"><option value="">선택</option>${wyOpts}</select>`}</div>
     <button type="button" class="btn btn-yel sm" data-cf-save>저장</button>
-    <span class="cap" style="flex-basis:100%">비어 있는 값만 입력합니다 · 저장하면 하자예산 준공연도와 부담 판정에 바로 반영됩니다</span></div>`;
+    <span class="cap" style="flex-basis:100%">비어 있는 값만 입력합니다 · 저장하면 준공연도와 부담 판정에 바로 반영됩니다</span></div>`;
 }
 async function saveSiteW(name, comp, wy){
   const s=SITES[name]; if(!s) return;
@@ -3450,7 +3427,7 @@ async function saveSiteW(name, comp, wy){
     try{ await dbCase(it.id,{b:a, sh:0},`부담 판정 · ${a[0]} (보증 기준 · 준공일 입력으로 자동)`); n++; }catch(e){}
   }
   const yr=gYear(name,TODAY), left=wMiss(s);
-  toast(`${name} 준공일 저장${s.comp?` · ${s.comp.slice(0,4)}년 준공 예산으로 편성`:''}${yr?` · 보증 ${yr}년차`:''}${n?` · 부담 자동 판정 ${n}건`:''}${left.length?` · ${left.join('·')} 아직 미입력`:''}`);
+  toast(`${name} 준공일 저장${s.comp?` · ${s.comp.slice(0,4)}년 준공`:''}${yr?` · 보증 ${yr}년차`:''}${n?` · 부담 자동 판정 ${n}건`:''}${left.length?` · ${left.join('·')} 아직 미입력`:''}`);
   rebuild();
   /* 열려 있는 화면 다시 그리기 (접수 화면은 입력 중인 하자 내용을 지우지 않도록 현장 정보 칸만 교체) */
   const box=drawer.querySelector('.confirm');
@@ -3477,23 +3454,21 @@ function siteBox(name){
   const exTag = ex?' <span class="tg tg-exp">하자보증 만료</span>':'';
   const exAlert = ex? ''
     : mi.length?`<div class="alert warn" style="margin-top:10px"><b>${mi.join('·')} 미입력</b> — 접수는 가능하지만 부담이 자동 판정되지 않습니다. 확인되면 바로 입력하세요.${compForm(name)}</div>`:'';
-  if(s.wait) return `<div class="confirm"><h5>${esc(name)} <span class="tg tg-wait">확인 대기</span>${exTag}</h5>${exTop}<dl class="kv"><dt>업체</dt><dd>${esc(s.co)}</dd><dt>공종</dt><dd>${esc(gongTx(s))}</dd>${wRows}<dt>시공소장</dt><dd>${bl}</dd><dt>예산</dt><dd class="cap">정식 등록 후 산정</dd></dl>${exAlert}</div>`;
-  const p=s.budget? s.spent/s.budget*100 : 0;
+  if(s.wait) return `<div class="confirm"><h5>${esc(name)} <span class="tg tg-wait">확인 대기</span>${exTag}</h5>${exTop}<dl class="kv"><dt>업체</dt><dd>${esc(s.co)}</dd><dt>공종</dt><dd>${esc(gongTx(s))}</dd>${wRows}<dt>시공소장</dt><dd>${bl}</dd></dl>${exAlert}</div>`;
   return `<div class="confirm"><h5>${esc(name)}${exTag}</h5>${exTop}<dl class="kv">
     <dt>업체</dt><dd>${esc(s.co)}<span class="tip"><button type="button">담당</button><span class="tipc">${con&&(con.contactName||con.contactPhone)?`${esc(con.contactName||'')} ${esc(con.contactPhone||'')}`:'등록된 담당자가 없습니다 · ⚙ 설정 › 시공사 명부에서 등록'}</span></span></dd><dt>계약유형</dt><dd>${esc(s.ct||'미등록')}</dd>
     <dt>공종</dt><dd>${esc(gongTx(s))}</dd>
     ${wRows}
     <dt>시공소장</dt><dd>${bl}</dd>
-    <dt>하자예산</dt><dd class="num">${won(s.budget)}원${s.rev>0?'':' <span class="cap">확정매출 마이너스 · 0원 편성</span>'}</dd>
-    <dt>집행</dt><dd><span class="num">${won(s.spent)}원 · ${p.toFixed(1)}%</span><div class="meter"><i class="${p>100?'ov':''}" style="width:${Math.min(p,100)}%"></i></div>${p>100?'<span class="cap" style="color:var(--red)">예산 초과 현장 — 접수 시점부터 주의</span>':''}</dd></dl>${exAlert}</div>`;
+    <dt>집행</dt><dd class="num">${won(s.spent)}원</dd></dl>${exAlert}</div>`;
 }
 
-/* ── 현장·예산 화면 알림 ── */
+/* ── 현장 화면 알림 ── */
 /* ════════════════════════════════════════════
    기술자문 시스템(fee-cross-check) 완료 현장 가져오기 (2026-11-17)
    - 읽기 전용 · 기술자문 계정 로그인(브라우저에 유지) · 저장은 하자 대시보드에만
-   - 대상: 기술자문(직영)·복합 계약(컨설팅계약 제외) · 테스트·계약해지 제외 · 준공 + 잔금 계산서 발행일
-   - 확정매출 = 실청구 요청 금액(paymentInfo.billableAmount)
+   - 대상: 기술자문(직영)·복합 계약(컨설팅계약 제외) · 테스트·계약해지 제외 · 준공 (2026-12-14 잔금 계산서 조건 삭제)
+   - 매출(실청구 금액)은 가져오지 않음 — 준공일만 적용 (2026-12-14 사용자 결정)
    - 문서번호(s.fc)로 연결된 확인 대기 현장은 그 현장을 정식 등록으로 전환, 없으면 「현장명(직영)」으로 신규 등록
    - 배지로 알리고 담당자가 확인한 뒤 가져오기 (자동 등록 아님)
    ════════════════════════════════════════════ */
@@ -3550,29 +3525,30 @@ function fcGong(p){ const si=p.siteInfo||{}, G=[...String(si.siteManagerName||''
   const t=String(p.targetWorkType||''); if(!G.length){ if(/슬라브/.test(t)) G.push('슬라브'); if(/금속기와/.test(t)) G.push('금속기와'); if(/재도장|도장/.test(t)) G.push('재도장'); if(/아스팔트|슁글/.test(t)) G.push('아스팔트슁글'); }
   return [...new Set(G)].join('·')||'기타'; }
 function fcRow(p){
-  const nm=String(p.aptName||'').trim(), rev=Number((p.paymentInfo||{}).billableAmount)||0;
+  const nm=String(p.aptName||'').trim();
   return {id:p._id, nm, name:nm+'(직영)', co:String(p.companyName||'').replace(/\(주\)|㈜|주식회사/g,'').trim(), ct:'기술자문', comp:fcComp(p), inv:fcInv(p), wy:fcWy(p), wNone:!fcWy(p) && (!String(p.warrantyPeriod||'').trim() || /해당|없음/.test(String(p.warrantyPeriod))), rev,
     blds:fcBlds(p), gong:fcGong(p), addr:p.aptAddress||'', composite:toArr(p.consultingTrades).length>0};
 }
 function fcScan(){
   const byFc={}; Object.values(SITES).forEach(s=>{ if(s.fc) byFc[s.fc]=s; });
-  const tg = FC.list.filter(fcIsTarget), done = tg.filter(p=>fcComp(p) && fcInv(p)).map(fcRow);
-  const waitNoInv = tg.filter(p=>fcComp(p) && !fcInv(p) && byFc[p._id] && byFc[p._id].wait).length;
+  const tg = FC.list.filter(fcIsTarget), done = tg.filter(p=>fcComp(p)).map(fcRow);
+  const waitNoComp = tg.filter(p=>!fcComp(p) && byFc[p._id] && byFc[p._id].wait).length;
   const pend=[], chg=[];
   done.forEach(r=>{
     const s=byFc[r.id];
-    if(s && !s.wait){ if(r.rev && Number(s.rev)!==r.rev) chg.push({r, site:s.name, a:Number(s.rev)||0, b:r.rev}); return; }
+    /* 이미 등록된 현장: 기술자문 시스템 준공일이 가져올 때 값(fcSnap.comp)에서 바뀌었고 하자 대시보드 값과도 다르면 변경 목록 */
+    if(s && !s.wait){ const sn=(s.fcSnap||{}).comp||''; if(r.comp && r.comp!==sn && r.comp!==(s.comp||'')) chg.push({r, site:s.name, a:s.comp||'', b:r.comp}); return; }
     if(s){ r.match=s.name; r.matchWait=true; }
     else if(SITES[r.name]) r.conflict=`하자 현장 「${r.name}」이 이미 있습니다${SITES[r.name].fc?' (다른 기술자문 문서와 연결)':''} — 현장 이름을 확인해 주세요`;
     pend.push(r);
   });
-  return {pend, chg, done, waitNoInv};
+  return {pend, chg, done, waitNoComp};
 }
-const fcIssues = r => { const e=[]; if(r.conflict) e.push('이름 중복'); if(!r.blds.length) e.push('시공소장'); if(!(r.rev>0)) e.push('확정매출'); return e; };
+const fcIssues = r => { const e=[]; if(r.conflict) e.push('이름 중복'); if(!r.blds.length) e.push('시공소장'); return e; };
 
 /* 가져오기 서랍 */
 function openFCImport(){
-  const head=`<div class="dh"><div class="k">기술자문 시스템 연동 · 읽기 전용</div><h3>기술자문 완료 현장 가져오기</h3><div class="m">기술자문(직영)·복합 계약 중 준공되고 잔금 계산서가 발행된 현장을 하자 현장으로 등록합니다 · 확정매출 = 실청구 요청 금액</div><button class="x" aria-label="닫기" onclick="closeDrawer()">×</button></div>`;
+  const head=`<div class="dh"><div class="k">기술자문 시스템 연동 · 읽기 전용</div><h3>기술자문 완료 현장 가져오기</h3><div class="m">기술자문(직영)·복합 계약 중 준공된 현장을 하자 현장으로 등록합니다 · 준공일만 가져오고 금액은 가져오지 않습니다</div><button class="x" aria-label="닫기" onclick="closeDrawer()">×</button></div>`;
   if(FC.st!=='ok'){
     const login = FC.st==='login' || FC.st==='idle' || (FC.st==='err' && !FC.user);
     openDrawer(head+`<div class="db"><div class="dsec" id="fcBox">${login?`
@@ -3594,23 +3570,20 @@ function drawFCImport(sc){
   const R=FCI.rows, sel=R.filter(r=>r.on), bad=sel.filter(r=>fcIssues(r).length);
   const wyOpt = r => `<option value="">미입력</option><option value="none" ${r.wNone?'selected':''}>해당 없음 (보증 없음)</option>${wyList(r.wy).map(y=>`<option ${!r.wNone&&r.wy==y?'selected':''} value="${y}">${y}년</option>`).join('')}`;
   openDrawer(`<div class="dh"><div class="k">기술자문 시스템 연동 · 읽기 전용 · ${esc(FC.user.split('@')[0])}</div><h3>기술자문 완료 현장 가져오기</h3>
-      <div class="m">준공 + 잔금 계산서 발행 ${sc.done.length}곳 · 마지막 읽기 ${FC.at?hhmm(FC.at):'—'} · 확정매출 = 실청구 요청 금액(정산 확정 계약금액 − 현장경비)</div>
+      <div class="m">준공 ${sc.done.length}곳 · 마지막 읽기 ${FC.at?hhmm(FC.at):'—'} · 준공일만 가져오고 금액은 가져오지 않습니다</div>
       <button class="x" aria-label="닫기" onclick="closeDrawer()">×</button></div>
     <div class="db" id="fcBox">
-    ${sc.waitNoInv?`<div class="dsec"><p class="cap">기술자문에서 들여온 확인 대기 현장 중 ${sc.waitNoInv}곳은 아직 잔금 계산서가 없어 가져오지 않습니다 — 발행되면 여기에 나타납니다.</p></div>`:''}
-    ${FCI.chg.length?`<div class="dsec"><h4>확정매출이 바뀐 현장 ${FCI.chg.length}곳 <span class="cap" style="font-weight:400">누르기 전에는 반영되지 않습니다</span></h4>
-      <div class="uptbl"><table class="ct"><thead><tr><th>현장</th><th class="amt">하자 대시보드</th><th class="amt">기술자문</th><th style="width:80px"></th></tr></thead><tbody>${FCI.chg.map((c,k)=>`<tr><td>${esc(c.site)}</td><td class="amt">${won(c.a)}</td><td class="amt"><b>${won(c.b)}</b></td><td><button class="btn btn-line sm" onclick="fcApplyChg(${k})">반영</button></td></tr>`).join('')}</tbody></table></div></div>`:''}
+    ${sc.waitNoComp?`<div class="dsec"><p class="cap">기술자문에서 들여온 확인 대기 현장 중 ${sc.waitNoComp}곳은 아직 준공 전이라 가져오지 않습니다 — 준공되면 여기에 나타납니다.</p></div>`:''}
+    ${FCI.chg.length?`<div class="dsec"><h4>준공일이 바뀐 현장 ${FCI.chg.length}곳 <span class="cap" style="font-weight:400">누르기 전에는 반영되지 않습니다</span></h4>
+      <div class="uptbl"><table class="ct"><thead><tr><th>현장</th><th>하자 대시보드</th><th>기술자문</th><th style="width:80px"></th></tr></thead><tbody>${FCI.chg.map((c,k)=>`<tr><td>${esc(c.site)}</td><td>${c.a?c.a.replace(/-/g,'.'):'미입력'}</td><td><b>${c.b.replace(/-/g,'.')}</b></td><td><button class="btn btn-line sm" onclick="fcApplyChg(${k})">반영</button></td></tr>`).join('')}</tbody></table></div></div>`:''}
     <div class="dsec"><h4>가져올 현장 ${R.length}곳</h4>
       ${R.length?`<p class="cap" style="margin-bottom:10px">빨간 칸은 기술자문 시스템에 값이 없는 항목입니다 · 시공소장은 채워야 등록됩니다</p>
-      <div class="uptbl pptbl"><table class="ct"><thead><tr><th style="width:34px"><input type="checkbox" aria-label="모두 선택" ${sel.length===R.length?'checked':''} onchange="FCI.rows.forEach(r=>r.on=this.checked);drawFCImport()"></th><th>현장 · 시공사</th><th style="width:110px">준공일</th><th style="width:100px">보증</th><th class="amt" style="width:130px">확정매출</th><th class="amt" style="width:120px">하자예산</th><th style="width:150px">시공소장</th><th style="width:90px">잔금 계산서</th></tr></thead><tbody>
+      <div class="uptbl pptbl"><table class="ct"><thead><tr><th style="width:34px"><input type="checkbox" aria-label="모두 선택" ${sel.length===R.length?'checked':''} onchange="FCI.rows.forEach(r=>r.on=this.checked);drawFCImport()"></th><th>현장 · 시공사</th><th style="width:110px">준공일</th><th style="width:100px">보증</th><th style="width:150px">시공소장</th></tr></thead><tbody>
       ${R.map((r,k)=>`<tr class="${r.on?'':'off'}"><td><input type="checkbox" aria-label="선택" ${r.on?'checked':''} onchange="FCI.rows[${k}].on=this.checked;drawFCImport()"></td>
         <td><b>${esc(r.match||r.name)}</b>${r.composite?' <span class="tg tg-swap">복합</span>':''}<small class="d2">${esc(r.co||'시공사 없음')}${r.match?` · <b style="color:var(--sky)">확인 대기 현장을 정식 등록으로 전환</b>`:' · 새 현장'}${r.conflict?` · <b style="color:var(--warn-tx)">${esc(r.conflict)}</b>`:''}</small></td>
         <td>${r.comp.replace(/-/g,'.')}</td>
         <td><select class="sel mini ${r.wy||r.wNone?'':'bad'}" aria-label="보증기간" onchange="wySet(FCI.rows[${k}],this.value);drawFCImport()">${wyOpt(r)}</select></td>
-        <td class="amt ${r.rev>0?'':'neg'}">${won(r.rev)}</td>
-        <td class="amt">${won(budgetOf(r.rev,r.ct))}</td>
-        <td>${r.blds.length?esc(r.blds.join(', ')):`<input class="inp mini bad" list="dlWpF" placeholder="이름" aria-label="시공소장" onchange="FCI.rows[${k}].blds=this.value.split(/\\s*,\\s*/).filter(Boolean);if(!fcIssues(FCI.rows[${k}]).length)FCI.rows[${k}].on=true;drawFCImport()">`}</td>
-        <td>${r.inv.slice(2).replace(/-/g,'.')}</td></tr>`).join('')}
+        <td>${r.blds.length?esc(r.blds.join(', ')):`<input class="inp mini bad" list="dlWpF" placeholder="이름" aria-label="시공소장" onchange="FCI.rows[${k}].blds=this.value.split(/\\s*,\\s*/).filter(Boolean);if(!fcIssues(FCI.rows[${k}]).length)FCI.rows[${k}].on=true;drawFCImport()">`}</td></tr>`).join('')}
       </tbody></table><datalist id="dlWpF">${WORKERS.map(w=>`<option value="${esc(w)}">`).join('')}</datalist></div>`
       :'<p class="empty">새로 가져올 완료 현장이 없습니다</p>'}
     </div></div>
@@ -3619,24 +3592,24 @@ function drawFCImport(sc){
 }
 async function fcCommit(){
   const ok=FCI.rows.filter(r=>r.on && !fcIssues(r).length); if(!ok.length) return;
-  if(!confirm(`기술자문 완료 현장 ${ok.length}곳을 하자 현장으로 등록합니다.\n하자예산 ${won(ok.reduce((a,r)=>a+budgetOf(r.rev,r.ct),0))}원이 편성됩니다.`)) return;
+  if(!confirm(`기술자문 준공 현장 ${ok.length}곳을 하자 현장으로 등록합니다.`)) return;
   try{
     const bt=DB.batch();
     ok.forEach(r=>{ const nm=r.match||r.name, ex=SITES[nm];
-      const data={name:nm, co:r.co, ct:'기술자문', comp:r.comp||null, wy:r.wNone?null:(r.wy||null), wNone:!!r.wNone, rev:r.rev, gong:r.gong, blds:r.blds, bld:r.blds.join(', '), addr:r.addr,
-        fc:r.id, fcNm:r.nm, fcSnap:{amt:r.rev, comp:r.comp, settled:true, inv:r.inv}, wait:false, updatedAt:iso()};
+      const data={name:nm, co:r.co, ct:'기술자문', comp:r.comp||null, wy:r.wNone?null:(r.wy||null), wNone:!!r.wNone, gong:r.gong, blds:r.blds, bld:r.blds.join(', '), addr:r.addr,
+        fc:r.id, fcNm:r.nm, fcSnap:{comp:r.comp, inv:r.inv||null}, wait:false, updatedAt:iso()};
       if(!ex){ data.createdAt=iso(); data.wStartBasis='준공일'; data.reg=ymd(TODAY); }
       bt.set(DB.collection('sites').doc(sid(nm)), data, {merge:true}); });
     await bt.commit();
   }catch(e){ toast('등록 실패 · '+(e.code||e.message)); return; }
-  closeDrawer(); toast(`기술자문 완료 현장 ${ok.length}곳 등록 · 하자예산 ${won(ok.reduce((a,r)=>a+budgetOf(r.rev,r.ct),0))}원 편성`);
+  closeDrawer(); toast(`기술자문 준공 현장 ${ok.length}곳 등록`);
 }
 async function fcApplyChg(k){
   const c=FCI.chg[k]; if(!c) return;
-  if(!confirm(`「${c.site}」 확정매출을 ${won(c.a)}원 → ${won(c.b)}원으로 바꿉니다.`)) return;
-  try{ await DB.collection('sites').doc(sid(c.site)).set({rev:c.b, fcSnap:{...((RAW.sites[sid(c.site)]||{}).fcSnap||{}), amt:c.b}, updatedAt:iso()},{merge:true}); }
+  if(!confirm(`「${c.site}」 준공일을 ${c.a||'미입력'} → ${c.b}(으)로 바꿉니다.`)) return;
+  try{ await DB.collection('sites').doc(sid(c.site)).set({comp:c.b, ...(c.a?{compPrev:c.a}:{}), compSrc:'기술자문 시스템', compSetBy:ME()||'미지정', compSetAt:iso(), fcSnap:{...((RAW.sites[sid(c.site)]||{}).fcSnap||{}), comp:c.b}, updatedAt:iso()},{merge:true}); }
   catch(e){ toast('반영 실패 · '+(e.code||e.message)); return; }
-  FCI.chg.splice(k,1); toast('확정매출 반영'); drawFCImport();
+  FCI.chg.splice(k,1); toast('준공일 반영'); drawFCImport();
 }
 const fcCount = () => { try{ if(FC.st!=='ok') return 0; const s=fcScan(); return s.pend.length+s.chg.length; }catch(e){ return 0; } };
 
@@ -3644,7 +3617,7 @@ function ppBanner(){ return ppBanner0(); }   /* 준공일·보증기간 미입�
 function ppBanner0(){
   if(PP.st!=='ok') return PP.st==='err'?`<div class="banner soft"><img class="bi2" src="${ICON.c_link}" alt=""><div><b>pour-pay에 연결하지 못했습니다</b><span>${esc(PP.err)} · 완료 현장 가져오기를 쓰려면 pour-pay 연결이 필요합니다. 기존 등록 현장과 접수는 그대로 쓸 수 있습니다.</span></div><button class="btn btn-line" onclick="ppLoad(true)">다시 읽기</button></div>`:'';
   const sc=ppScan(), n=sc.pend.length, c=sc.chg.length; if(!n&&!c) return '';
-  return `<div class="banner"><img class="bi2" src="${ICON.c_link}" alt=""><div><b>${n?`pour-pay 완료 현장 ${n}곳 가져오기 대기`:''}${n&&c?' · ':''}${c?`pour-pay에서 값이 바뀐 등록 현장 ${c}곳`:''}</b><span>pour-pay에서 공정률 100%이고 잔금 계산서가 발행된 컨설팅 현장입니다. 확정매출(컨설팅 총액)·준공일·시공소장을 확인하고 등록하면 하자예산이 편성됩니다.</span></div><button class="btn btn-yel" onclick="openPPImport()">확인하고 가져오기</button></div>`;
+  return `<div class="banner"><img class="bi2" src="${ICON.c_link}" alt=""><div><b>${n?`pour-pay 완료 현장 ${n}곳 가져오기 대기`:''}${n&&c?' · ':''}${c?`pour-pay에서 값이 바뀐 등록 현장 ${c}곳`:''}</b><span>pour-pay에서 준공된 컨설팅 현장입니다. 준공일·시공소장을 확인하고 등록하세요.</span></div><button class="btn btn-yel" onclick="openPPImport()">확인하고 가져오기</button></div>`;
 }
 
 /* ── 한글 입력 끊김 방지 : 검색어를 칠 때 입력칸은 그대로 두고 결과만 다시 그림 ── */
@@ -3860,7 +3833,7 @@ function bindProg(it){
     dbCase(it.id,{st:to, stAt:iso(), ...extra, ...(to>=4&&!it.doneAt?{doneAt:ymd(TODAY)}:{}), ...hf.p, ...(jumpB?{b:jumpB, sh:0}:{})},`${it.st}→${to}단계 ${STAGES[to]} (직접 이동)${hf.m}${jumpB?` · 부담 판정 ${jumpB[0]} (보증 기준 · 자동)`:''}`); toast(`${it.id} → ${to}단계 ${STAGES[to]}${hf.p.paid?' · 지급 완료 복원':''}${plgW?' · 하자확약서 서명 전입니다':''}`); });
 }
 function missNote(it){ const m=[]; if(it.st>=3&&!it.hd) m.push('처리소장'); if(it.st>=4&&!it.cz) m.push('하자 원인'); if(it.st>=5&&(!it.b||it.b[0]==='부담 미정')) m.push('부담 판정'); if(it.st>=5&&subNeed(it)) m.push('대납 사유'); if(it.st>=6&&!it.costAt) m.push('비용');
-  return m.length?`<p class="cap" style="margin-top:6px;color:var(--warn-tx)">아직 비어 있는 값: ${m.join(' · ')} — 판정·비용이 없으면 예산·지급 집계에서 빠집니다</p>`:''; }
+  return m.length?`<p class="cap" style="margin-top:6px;color:var(--warn-tx)">아직 비어 있는 값: ${m.join(' · ')} — 판정·비용이 없으면 비용·지급 집계에서 빠집니다</p>`:''; }
 
 /* 비용 입력 초안 (저장 전까지 화면에만 유지 · 실시간 갱신에 지워지지 않음) */
 const CD = {};
@@ -3884,7 +3857,7 @@ function costSection(it, s, st){
       ${e.rcpt.length?`<div class="rclist">${e.rcpt.map((r,j)=>`<a href="https://drive.google.com/file/d/${r.id}/view" target="_blank" rel="noopener">🧾 ${esc(r.name||'영수증')}</a>${ed?`<button class="lkb" data-rdel="${j}">삭제</button>`:''}`).join('')}</div>`:`<div class="rclist cap">${e.amt&&!NO_RCPT.includes(e.t)?'영수증 없음':''}</div>`}
     </div>`;
   return `<div class="dsec" id="costSec"><h4>비용</h4>
-    ${s.wait?`<div class="alert warn"><b>확인 대기 현장</b> — 정식 등록 전이라 하자예산 집계에 반영되지 않습니다. 예산·지급 › 현장·예산에서 정식 등록하세요.</div>`:''}
+    ${s.wait?`<div class="alert warn"><b>확인 대기 현장</b> — 정식 등록 전이라 하자비용 집계에 반영되지 않습니다. 비용·지급 › 현장에서 정식 등록하세요.</div>`:''}
     ${head}
     <div class="labrow"><div class="field"><label>일당 (노임단가)</label><span class="amtw"><input class="inp amt" id="cRate" inputmode="numeric" value="${d.rate?won(d.rate):''}" placeholder="0" ${ed?'':'disabled'}><em>원</em></span></div>
       <b class="op">×</b><div class="field"><label>시공인원</label><span class="amtw"><input class="inp amt" id="cCnt" inputmode="decimal" value="${d.cnt||''}" placeholder="0" ${ed?'':'disabled'}><em>품</em></span></div>
@@ -3962,7 +3935,6 @@ async function delSite(nm){
   if(mats.length) L.push(`· 연결된 자재 출고 ${mats.length}건 ${won(mAmt)}원이 「현장 미연결」로 돌아갑니다`);
   if(s.pp) L.push('· pour-pay에서 가져온 현장입니다 — 「pour-pay 완료 현장 가져오기」 목록에 다시 나타납니다');
   if(s.fc) L.push('· 기술자문 시스템에서 들여온 현장입니다 — 그 연결도 함께 끊깁니다');
-  if(s.budget) L.push(`· 하자예산 ${won(s.budget)}원이 편성에서 빠집니다`);
   if(!confirm(`「${nm}」 현장을 삭제할까요?\n\n${L.join('\n')||'· 연결된 접수·자재가 없습니다'}\n\n지운 현장 정보는 삭제 기록에 보관됩니다.`)) return;
   try{
     const at=iso(), by=ME()||'', raw={...s}; delete raw.budget; delete raw.spent;
@@ -3983,7 +3955,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 
 /* ════ 하자 자재 출고 — 월 단위 일괄 업로드 (2026-10-19 확정)
    · 출고 행은 현장 매칭 없이 전부 보관(적요 현장명 원문 raw)
-   · 등록 현장(예산 보유)만 「현장 연결」 확인 후 집행액에 반영 — 확인한 짝은 config/mat.alias 에 기억
+   · 등록 현장만 「현장 연결」 확인 후 집행액에 반영 — 확인한 짝은 config/mat.alias 에 기억
    · 금액: 실금액 파일은 파일 금액, ERP 원본은 수량 × 단가표(26년 실금액 「단가참조표」 기준, 품목별 수정) ════ */
 const PRICE_SEED = {"POUR 강화제Ⅰ [18L]": [200900, "2026-08"], "POUR 듀얼복합시트 1.5T [1m*25m]": [287500, "2026-08"], "POUR 듀얼복합시트 1.5T [30cm*25m]": [91900, "2026-06"], "POUR 듀얼복합시트 1.5T [50cm*25m]": [153200, "2026-08"], "POUR 듀얼복합시트 1.5T [60cm*25m]": [177700, "2026-07"], "POUR 듀얼복합시트 1.5T [70cm*25m]": [205200, "2026-08"], "POUR 듀얼복합시트 1.5T [80cm*25m]": [232800, "2026-06"], "POUR 보강시트 0.3T (슬라브용) [10cm*100m]": [40400, "2026-07"], "POUR 보강시트 0.3T (슬라브용) [15cm*100m]": [52500, "2026-08"], "POUR 보강시트 0.3T (슬라브용) [20cm*100m]": [57800, "2026-08"], "POUR 보강시트 0.3T (크랙용) [10cm*100m]": [40400, "2026-08"], "POUR 상도코트재 (녹색) [20kg]": [170700, "2026-08"], "POUR 상도코트재 (적갈색) [20kg]": [170700, "2026-08"], "POUR 상도코트재 (회색) [20kg]": [170700, "2026-08"], "POUR 슈퍼복합압축시트 0.3T [1m*100m]": [196900, "2026-08"], "POUR 슈퍼복합압축시트 0.3T [20cm*100m]": [57800, "2026-08"], "POUR 슈퍼복합압축시트 0.3T [30cm*100m]": [70300, "2026-08"], "POUR 슈퍼복합압축시트 0.3T [50cm*100m]": [102700, "2026-08"], "POUR 슈퍼복합압축시트 0.3T [80cm*100m]": [176500, "2026-07"], "POUR 압축강화시트 0.7T [10cm*100m]": [40300, "2026-07"], "POUR 압축강화시트 0.7T [15cm*100m]": [54500, "2026-07"], "POUR 압축강화시트 0.7T [1m*100m]": [380700, "2026-08"], "POUR 압축강화시트 0.7T [20cm*100m]": [71500, "2026-08"], "POUR 압축강화시트 0.7T [30cm*100m]": [108700, "2026-07"], "POUR 압축강화시트 0.7T [70cm*100m]": [254700, "2026-05"], "POUR 옥상배관방수트랩 (시트포함) [45mm]": [21300, "2026-07"], "POUR 코트재Ⅰ(녹색) [20kg]": [144400, "2026-07"], "POUR 코트재Ⅰ(백색) [20kg]": [144400, "2026-08"], "POUR 코트재Ⅰ(적갈색) [20kg]": [144400, "2026-07"], "POUR 코트재Ⅰ(회색) [20kg]": [144400, "2026-08"], "POUR 코트재Ⅱ녹색 [20kg]": [144400, "2026-07"], "POUR 코트재Ⅱ적갈색 [20kg]": [144400, "2026-08"], "POUR 코트재Ⅱ회색 [20kg]": [144400, "2026-08"], "POUR 페이퍼 팬 벤트 (시트용)": [31300, "2026-08"]};
 const MCFG = {alias:{}, price:null};
@@ -4013,8 +3985,8 @@ function matAssign(raw, d){
 const grpAmt = k => MATG.filter(m=>m.grp===k).reduce((a,m)=>a+m.amt,0);
 function grpLine(nm){
   const G=grpOf(nm); if(G.length<2) return '';
-  const k=grpKey(nm), ga=grpAmt(k), st=G.map(siteStat), b=st.reduce((a,x)=>a+(x.s.budget||0),0), sp=st.reduce((a,x)=>a+(x.spent||0),0)+ga;
-  return `<small class="grpl">같은 단지 계약 ${G.length}건 · 단지 합계 예산 ${won(b)} / 집행 ${won(sp)}원${ga?` (단지 공통 자재 ${won(ga)}원 포함)`:''} · ${pct(sp,b)}</small>`;
+  const k=grpKey(nm), ga=grpAmt(k), st=G.map(siteStat), sp=st.reduce((a,x)=>a+(x.spent||0),0)+ga;
+  return `<small class="grpl">같은 단지 계약 ${G.length}건 · 단지 합계 집행 ${won(sp)}원${ga?` (단지 공통 자재 ${won(ga)}원 포함)`:''}</small>`;
 }
 function matSiteFor(raw, d){
   const L=(matAl(raw)||[]).filter(n=>SITES[n]); if(!L.length) return null; if(L.length===1) return L[0];
@@ -4040,7 +4012,7 @@ function openMatUpload(){
       <ol class="steps">
         <li><b>파일 준비</b><span>매월 이카운트 판매현황 › 거래처 「하자」로 그달 내역을 내려받습니다(5,000행이 넘으면 기간을 나눠 받기). 현장은 전표 첫 줄 적요에서 읽고, 금액은 단가표로 계산합니다. 과거분은 하자자재_실금액 파일(상세내역·자재 회수내역 시트)을 그대로 올려도 됩니다.</span></li>
         <li><b>파일 선택</b><label class="drop"><input type="file" accept=".xlsx,.xls,.csv" onchange="readMat(this.files[0])"><img class="bi2" src="${ICON.c_up}" alt=""><span>파일을 끌어다 놓거나 눌러서 선택</span></label></li>
-        <li><b>등록 현장 연결 확인 후 반영</b><span>예산이 잡힌 등록 현장으로 간 출고만 확인해서 연결합니다(현장별 예산 소진율에 자재비 반영). 한 번 확인한 현장명은 기억해서 다음 달부터 자동 연결됩니다. 나머지는 연도·월별 합계와 현장 순위에만 반영됩니다.</span></li>
+        <li><b>등록 현장 연결 확인 후 반영</b><span>등록 현장으로 간 출고만 확인해서 연결합니다(현장별 하자비용에 자재비 반영). 한 번 확인한 현장명은 기억해서 다음 달부터 자동 연결됩니다. 나머지는 연도·월별 합계와 현장 순위에만 반영됩니다.</span></li>
       </ol><div id="mPrev"></div></div></div>
     <div class="df"><button class="btn btn-line" onclick="openMatCfg()">현장 연결 · 단가표</button><span style="margin-right:auto"></span><button class="btn btn-ghost" onclick="closeDrawer()">취소</button><button class="btn btn-pri" id="mGo" disabled onclick="commitMat()">반영</button></div>`);
 }
@@ -4102,7 +4074,7 @@ function readMat(file){
     box.innerHTML=`<div class="upsum"><span class="stt st-ok">반영 ${fresh.length}행</span><span class="stt st-end">중복 ${dup}행</span>${noP.length?`<span class="stt st-over">단가 없음 ${noP.length}행</span>`:''}</div>
       <p class="cap">${P.kind} · ${ys.join('·')}년 · 금액 합계 ${won(sum)}원 · 회수(음수 수량) ${fresh.filter(r=>r.qty<0).length}행${P.skipC?` · 거래처 「하자」 아닌 ${P.skipC}행 제외`:''}</p>
       ${noP.length?`<div class="alert warn"><b>단가표에 없는 품목</b> — ${noPI.map(esc).join(' · ')}<br>이 행은 금액 없이 저장되고, 「현장 연결 · 단가표」에서 단가를 넣으면 그 단가로 계산됩니다.</div>`:''}
-      ${ask.length?`<div class="dsec" style="padding:0;border:0"><h4 style="margin:14px 0 8px">등록 현장 연결 확인 <span class="cap" style="font-weight:400">${ask.length}곳 · 체크한 곳만 현장 집행액(예산 소진율)에 반영 · 체크 안 한 곳은 「연결 안 함」으로 기억</span></h4>
+      ${ask.length?`<div class="dsec" style="padding:0;border:0"><h4 style="margin:14px 0 8px">등록 현장 연결 확인 <span class="cap" style="font-weight:400">${ask.length}곳 · 체크한 곳만 현장 집행액에 반영 · 체크 안 한 곳은 「연결 안 함」으로 기억</span></h4>
         <div class="uptbl"><table class="ct"><thead><tr><th style="width:36px"></th><th>출고 현장명(적요)</th><th class="amt">행</th><th class="amt">금액(원)</th><th>등록 현장</th></tr></thead><tbody>
         ${ask.map((o,i)=>`<tr><td><input type="checkbox" class="mLk" data-i="${i}" ${o.on?'checked':''}></td><td><b>${esc(o.raw)}</b><br>${o.c.some(x=>x.how==='이름 일치')?'<span class="tg tg-ok" style="margin:2px 0 0">이름 일치</span>':'<span class="tg tg-wait" style="margin:2px 0 0">이름 유사 · 확인</span>'}</td><td class="amt">${o.n}</td><td class="amt">${won(o.amt)}</td>
           <td><select class="sel sm mLs" data-i="${i}" style="min-width:0;width:100%;max-width:210px">${o.c.map(x=>`<option value="${esc(x.n)}" ${x.n===o.pick?'selected':''}>${esc(x.n)}${SITES[x.n].comp?' ('+SITES[x.n].comp.slice(2,7).replace('-','.')+' 준공)':''}</option>`).join('')}</select></td></tr>`).join('')}
@@ -4135,7 +4107,7 @@ function openMatCfg(){
   const pend=[...new Set(MATS.filter(m=>!m.site&&!A[m.raw]&&m.raw!=='(현장 미상)').map(m=>m.raw))].map(r=>({r,c:matCands(r)})).filter(x=>x.c.length);
   const P=Object.assign({}, Object.fromEntries(Object.entries(PRICE_SEED).map(([k,v])=>[k,v[0]])), MCFG.price||{});
   const items=Object.keys(P).sort();
-  openDrawer(`<div class="dh"><div class="k">하자 자재</div><h3>현장 연결 · 단가표</h3><div class="m">현장 연결은 예산 소진율 집계에, 단가표는 이카운트 원본 업로드 금액 계산에 쓰입니다</div><button class="x" aria-label="닫기" onclick="closeDrawer()">×</button></div>
+  openDrawer(`<div class="dh"><div class="k">하자 자재</div><h3>현장 연결 · 단가표</h3><div class="m">현장 연결은 현장별 하자비용 집계에, 단가표는 이카운트 원본 업로드 금액 계산에 쓰입니다</div><button class="x" aria-label="닫기" onclick="closeDrawer()">×</button></div>
     <div class="db">
       <div class="dsec"><h4>등록 현장 연결 <span class="cap" style="font-weight:400">${linked.length}곳 · 해제하면 그 현장명의 출고가 현장 집행액에서 빠집니다</span></h4>
         ${pend.length?`<div class="alert warn" style="margin-bottom:10px"><b>연결 확인이 필요한 현장명 ${pend.length}곳</b><div class="cap">등록 현장 후보가 있지만 아직 정하지 않은 출고 현장명입니다</div></div>
@@ -4186,7 +4158,7 @@ function matRankCard(){
     <table class="ct mt"><thead><tr><th style="width:44px" class="amt">순위</th><th>현장</th><th class="amt" style="width:90px">출고일 수</th><th class="amt" style="width:130px">금액(원)</th><th style="width:22%"></th><th>주요 품목</th><th style="width:110px">최근 출고</th></tr></thead><tbody>
     ${shown.map((o,i)=>{ const ti=Object.entries(o.it).sort((a,b)=>b[1]-a[1])[0]; return `<tr><td class="amt">${i+1}</td><td><b>${esc(o.k)}</b>${o.reg?'<span class="tg tg-ok">등록</span>':''}</td><td class="amt">${o.days.size}</td><td class="amt"><b>${won(o.amt)}</b></td><td><div class="hb"><i style="width:${o.amt/mx*100}%;background:linear-gradient(90deg,#7cc8ff,var(--sky))"></i><span class="cap">${pct(o.amt,tot)}</span></div></td><td class="wrap-t">${ti?esc(ti[0]):'—'}</td><td>${fmtD(o.last)}</td></tr>`; }).join('')}
     </tbody><tfoot><tr><td></td><td>${L.length}곳${L.length>10?` · <button class="lkb" onclick="SF.rankAll=!SF.rankAll;renderMat()">${SF.rankAll?'상위 10곳만':'전체 보기'}</button>`:''}</td><td></td><td class="amt">${won(tot)}</td><td colspan="3"></td></tr></tfoot></table>
-    <p class="cap note" style="padding:0 16px 12px">현장명은 출고 전표 적요 원문 기준 · 「등록」은 등록 현장에 연결된 출고(예산 소진율에 반영) · 회수(반품)는 금액에서 차감</p></div>`;
+    <p class="cap note" style="padding:0 16px 12px">현장명은 출고 전표 적요 원문 기준 · 「등록」은 등록 현장에 연결된 출고(현장별 하자비용에 반영) · 회수(반품)는 금액에서 차감</p></div>`;
 }
 function matYearCard(){
   if(!MATS.length) return '';
@@ -5191,7 +5163,7 @@ function route(){ const t=(location.hash||'#work').slice(1).split('/')[0];
   if(t==='summary'){ renderSummary(); window.scrollTo(0,0); }
   if(t==='analysis') anaRoute((location.hash.split('/')[1])||'overview');
   if(t==='mat') matRoute((location.hash.split('/')[1])||'use');
-  const nm={summary:'전체 현황',analysis:'하자 리포트',cost:'예산·지급',mat:'자재 현황',rnd:'R&D'}[t]; if(nm) document.getElementById('phT').textContent=nm; }
+  const nm={summary:'전체 현황',analysis:'하자 리포트',cost:'비용·지급',mat:'자재 현황',rnd:'R&D'}[t]; if(nm) document.getElementById('phT').textContent=nm; }
 /* ════════════════════════════════════════════
    하자확약서 (2026-11-11)
    · 접수 건마다 pledge = {st:'na'|'need'|'sent'|'signed', sentAt, signedAt, by, at} · 기록이 없으면 「미정」
