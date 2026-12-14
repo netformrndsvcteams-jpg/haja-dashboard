@@ -151,6 +151,10 @@ tbody tr td:first-child{border-radius:var(--r) 0 0 var(--r)}
 tbody tr td:last-child{border-radius:0 var(--r) var(--r) 0}
 tbody tr.new td:first-child{box-shadow:inset 3px 0 0 var(--sky)}
 .idc{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--ink2)}
+/* 접수·처리 목록 — 칸 폭 고정, 긴 내용은 칸 안에서 줄바꿈 (표가 카드 밖으로 밀리지 않게, 2026-12-14) */
+table.wl{table-layout:fixed}
+table.wl td.wr{white-space:normal;word-break:keep-all;overflow-wrap:anywhere;line-height:1.4;padding-top:8px;padding-bottom:8px}
+table.wl td.wr .tg{margin-top:2px}
 tr.new .idc{font-weight:700;color:var(--ink)}
 .ndot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--sky);margin-right:6px;vertical-align:1px;box-shadow:0 0 0 3px var(--sky-20)}
 .site{font-weight:600}
@@ -770,11 +774,11 @@ a.card.clk:hover{border-color:var(--sky-20)}
 
     <div class="lrow"><label class="lq"><span aria-hidden="true">⌕</span><input class="inp" id="fQ" type="search" placeholder="현장명·업체명·접수번호 검색" aria-label="현장명·업체명·접수번호 검색"></label><div class="chips" id="chips"></div></div>
 
-    <div class="tcard"><table>
+    <div class="tcard"><table class="wl">
       <thead><tr>
         <th style="width:128px">접수번호</th><th>현장</th><th style="width:76px">접수자</th>
         <th style="width:130px">처리소장</th><th style="width:96px">부위</th><th style="width:170px">현상</th>
-        <th style="width:150px">상태</th><th style="width:206px">비용부담</th><th style="width:128px">경과일</th>
+        <th style="width:150px">상태</th><th style="width:194px">비용부담</th><th style="width:140px">경과일</th>
       </tr></thead>
       <tbody id="rows"></tbody>
     </table></div>
@@ -945,12 +949,12 @@ function renderRows(list){
   tb.innerHTML = list.map(it=>{ const s=SITES[it.site];
     return `<tr data-id="${it.id}" class="${it.unseen?'new':''} ${openId===it.id?'sel':''}">
       <td class="idc">${it.unseen?'<span class="ndot" title="앱 신규 · 미확인"></span>':''}${it.id}</td>
-      <td><span class="site">${it.site}${seqOf(it)>1?`<span class="tg tg-swap">재발 ${seqOf(it)}차</span>`:''}${s.wait?'<span class="tg tg-wait">확인 대기</span>':''}${pledgeTag(it)}<small>${s.co}</small></span></td>
+      <td class="wr"><span class="site">${it.site}${seqOf(it)>1?`<span class="tg tg-swap">재발 ${seqOf(it)}차</span>`:''}${s.wait?'<span class="tg tg-wait">확인 대기</span>':''}${pledgeTag(it)}<small>${s.co}</small></span></td>
       <td>${it.rc}</td>
-      <td>${it.hd?esc(hdTx(it))+(swapped(it)?'<span class="tg tg-swap" title="시공소장 '+s.bld+'">교체</span>':''):'<span class="bd-pre">미배정</span>'}</td>
-      <td>${esc(partTx(it))}</td>
-      <td>${esc(phTx(it))}${it.dmg&&it.dmg.length?`<span class="tg tg-dmg">2차 피해${it.dmg.length>1?' '+it.dmg.length:''}</span>`:''}</td>
-      <td><span class="stg s${it.st}"><i>${EI('st'+it.st)}</i>${STAGES[it.st]}</span>${p6Tag(it)}</td>
+      <td class="wr">${it.hd?esc(hdTx(it))+(swapped(it)?'<span class="tg tg-swap" title="시공소장 '+s.bld+'">교체</span>':''):'<span class="bd-pre">미배정</span>'}</td>
+      <td class="wr">${esc(partTx(it))}</td>
+      <td class="wr">${esc(phTx(it))}${it.dmg&&it.dmg.length?`<span class="tg tg-dmg">2차 피해${it.dmg.length>1?' '+it.dmg.length:''}</span>`:''}</td>
+      <td class="wr"><span class="stg s${it.st}"><i>${EI('st'+it.st)}</i>${STAGES[it.st]}</span>${p6Tag(it)}</td>
       <td>${burdenChip(it)}</td>
       <td style="white-space:nowrap">${ddText(it)}${dlyTag(it)}</td>
     </tr>`; }).join('');
