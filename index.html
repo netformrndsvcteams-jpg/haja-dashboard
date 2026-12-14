@@ -2193,6 +2193,16 @@ function listen(){
   }, e=>setSync('설정 읽기 오류 · '+(e.code||e.message),'err'));
 }
 
+/* ── 시험 데이터 (2026-12-14 발표 영상 촬영용) ──
+   sites.test=true 현장과 그 현장의 접수, 접수번호 HA-0000-… 건은 평소 모든 화면·집계(건수·하자율·비용·리포트·현장 수)에서 뺌
+   ⚙ 설정 「시험 모드」를 켠 브라우저에서만 실제 데이터와 함께 보임 (localStorage · 다른 사람 화면에는 영향 없음)
+   시험 현장 접수는 HA-0000-9NN 번호 사용(실제 접수번호 순번 미사용) · 잔디 자동 알림 안 보냄 · 기한 알림(Apps Script)은 HA-0000- 제외 */
+function TEST_MODE(){ try{ return localStorage.getItem('hdTestMode')==='1'; }catch(e){ return false; } }
+const isTestId = id => /^HA-0000-/.test(String(id||''));
+function testSiteNames(){ return new Set(Object.values(RAW.sites||{}).filter(s=>s&&s.test&&s.name).map(s=>s.name)); }
+function isTestCase(id, c){ return isTestId(id) || testSiteNames().has((c||{}).site); }
+function setTestMode(on){ try{ on?localStorage.setItem('hdTestMode','1'):localStorage.removeItem('hdTestMode'); }catch(e){} rebuild(); toast(on?'시험 모드 켜짐 — 이 브라우저에서만 시험 현장·접수가 함께 보입니다':'시험 모드 꺼짐 — 시험 현장·접수를 숨겼습니다'); }
+
 /* ── 저장소 → 화면 데이터 ── */
 let _rb = null;
 function rebuild(){ clearTimeout(_rb); _rb = setTimeout(_rebuild, 80); }
@@ -2201,13 +2211,15 @@ function _rebuild(){
   WORKERS.length = 0; WORKERS.push(...workerNames());
   /* 현장 */
   Object.keys(SITES).forEach(k=>delete SITES[k]);
-  Object.values(RAW.sites).forEach(s=>{ if(!s.name) return;
+  const TM = TEST_MODE(), TS = testSiteNames();
+  Object.values(RAW.sites).forEach(s=>{ if(!s.name) return; if(s.test && !TM) return;   // 시험 현장은 시험 모드에서만
     const o = {...s}; o.ct = ctNorm(o.ct); o.wy = Number(o.wy)||null; o.comp = o.comp||null; o.gongs = gongsOf(s); o.gong = o.gongs.join('·'); o.blds = bldsOf(o); o.bld = o.blds.join(', ');
     o.budget = (!o.wait && rate(o.ct)) ? budgetOf(o.rev, o.ct) : 0;
     SITES[o.name] = o; });
   /* 접수 건 */
   ITEMS.length = 0; let orphan = 0;
   Object.entries(RAW.cases).forEach(([id,c])=>{
+    if(!TM && (isTestId(id) || TS.has(c.site))) return;   // 시험 접수는 시험 모드에서만
     if(!SITES[c.site]){ orphan++; return; }
     const rcvAt = toD(c.rcvAt)||TODAY, stAt = toD(c.stAt)||rcvAt;
     ITEMS.push({...c, id, rcvAt, stAt, paidAt:toD(c.paidAt), visitAt:c.visitAt||'',
@@ -2241,7 +2253,7 @@ function _rebuild(){
   /* 화면 */
   fillPeople();
   const all = Object.values(LOADED).every(Boolean);
-  setSync(all ? `저장됨 · ${hhmm(new Date())}${orphan?` · 현장 없는 접수 ${orphan}건`:''}` : '불러오는 중…', all?'ok':'');
+  setSync(all ? `저장됨 · ${hhmm(new Date())}${orphan?` · 현장 없는 접수 ${orphan}건`:''}${TM?' · 시험 모드':''}` : '불러오는 중…', all?'ok':'');
   setupNotice();
   rerender();
   if(all){ hdFill(); autoAdv(); }
@@ -2327,7 +2339,11 @@ async function dbCase(id, patch, msg){
     else if(cur && patch.st>cur.st && cur.autoHold) data.autoHold = null; }
   try{ await DB.collection('cases').doc(id).set(data, {merge:true}); }catch(e){ toast('저장 실패 · '+(e.code||e.message)); throw e; }
 }
-async function nextId(){
+async function nextId(site){
+  /* 시험 현장 접수 → HA-0000-9NN (실제 월별 순번은 건드리지 않음) */
+  if(site && SITES[site] && SITES[site].test){ const ref=DB.collection('config').doc('counter');
+    const v = await DB.runTransaction(async tx=>{ const d=await tx.get(ref); const x=Math.max((d.exists&&d.data().test)||0, 901)+1; tx.set(ref,{test:x},{merge:true}); return x; });
+    return `HA-0000-${v}`; }
   const n=new Date(), ym=String(n.getFullYear()).slice(2)+String(n.getMonth()+1).padStart(2,'0'), ref=DB.collection('config').doc('counter');
   const v = await DB.runTransaction(async tx=>{ const d=await tx.get(ref); const x=((d.exists&&d.data()[ym])||0)+1; tx.set(ref,{[ym]:x},{merge:true}); return x; });
   return `HA-${ym}-${String(v).padStart(3,'0')}`;
@@ -2841,13 +2857,14 @@ async function submitIntake(){
       if(!SITES[n]) await DB.collection('sites').doc(sid(n)).set({name:n, co, ct:null, comp:cp, bld:b, blds:b.split(/\s*,\s*/).filter(Boolean), wy:5, wStartBasis:'준공일', wait:true, reg:ymd(TODAY), createdAt:iso()},{merge:true});
       site=n; }
     const files=[...(intake.files||[])];
-    const id = await nextId(), now=iso(), rcvAt = rcvD===ymd(TODAY)? now : new Date(rcvD+'T09:00:00').toISOString();
+    const id = await nextId(site), now=iso(), rcvAt = rcvD===ymd(TODAY)? now : new Date(rcvD+'T09:00:00').toISOString();
     const rp = autoPrev(site, {parts, phs, txt:document.getElementById('iTxt').value});   // 재발은 부위·현상으로 자동 판정 (안내만 · 저장하지 않음)
     const hB = intake.quick ? document.getElementById('qBld').value.split(/\s*,\s*/).filter(Boolean) : bldsOf(SITES[site]);   // 처리소장 기본값 = 시공소장
     await DB.collection('cases').doc(id).set({site, rc:intake.rc, st:1, rcvAt, stAt:rcvAt, src:'PC', caller, notes:[], hd:hB[0]||null, hds:hB.length>1?hB:null,
       part:parts[0], parts, partNote:(parts.includes('기타')?(document.getElementById('iPartN')||{}).value||'':'').trim(), ph:phs[0], phs, txt:document.getElementById('iTxt').value.trim(),
       dmg:[], photos:[], unseen:false, createdAt:now, log:[{at:now, by:intake.rc, msg:'접수 등록 (PC)'+(rcvD!==ymd(TODAY)?` · 접수일 ${rcvD}`:'')}]});
-    jandiNew(id); closeDrawer(); F.stage=1; F.chip=null; toast(`${id} 접수 등록 · ${site}${rp?` · 재발(${rp}와 같은 내용)`:''}`);
+    if(!(SITES[site]&&SITES[site].test)) jandiNew(id);   // 시험 현장은 잔디 자동 알림 안 보냄
+    closeDrawer(); F.stage=1; F.chip=null; toast(`${id} 접수 등록 · ${site}${rp?` · 재발(${rp}와 같은 내용)`:''}`);
     if(files.length) uploadPhotos(id, site, files, '처리 전');
   }catch(e){ toast('접수 저장 실패 · '+(e.code||e.message)); if(sb){ sb.disabled=false; sb.textContent='접수 등록'; } }
 }
@@ -3067,8 +3084,8 @@ function dirListen(){
   DB.collection('config').doc('ppCon').onSnapshot(d=>{ const v=d.exists?d.data():{}; DIR.ppCon=v.list||[]; rebuild(); refreshPeople(); });
   DB.collection('config').doc('dirLocal').onSnapshot(d=>{ const v=d.exists?d.data():{}; DIR.mgrs=v.mgrs||[]; DIR.cons=v.cons||[]; rebuild(); refreshPeople(); });
 }
-function allMgrs(){ return [...DIR.ppMgr.map(x=>({...x, src:'pp'})), ...DIR.mgrs.map(x=>({...x, src:'local'}))]; }
-function allCons(){ return [...DIR.ppCon.map(x=>({...x, src:'pp'})), ...DIR.cons.map(x=>({...x, src:'local'}))]; }
+function allMgrs(){ const TM=TEST_MODE(); return [...DIR.ppMgr.map(x=>({...x, src:'pp'})), ...DIR.mgrs.filter(x=>TM||!x.test).map(x=>({...x, src:'local'}))]; }   // 시험(가상) 소장은 시험 모드에서만
+function allCons(){ const TM=TEST_MODE(); return [...DIR.ppCon.map(x=>({...x, src:'pp'})), ...DIR.cons.filter(x=>TM||!x.test).map(x=>({...x, src:'local'}))]; }
 function mgrOf(name){ return allMgrs().find(m=>m.name===name) || null; }
 function conOf(name){ const k=nkey(name); return k ? (allCons().find(c=>nkey(c.name)===k) || allCons().find(c=>nkey(c.bizName)===k) || null) : null; }
 function workerNames(){ return [...new Set([...allMgrs().map(m=>m.name), ...CFG.workers])].filter(Boolean).sort((a,b)=>a.localeCompare(b,'ko')); }
@@ -3218,6 +3235,7 @@ function openSettings(tab){
       <p class="cap">운영 시작일 이전의 ERP 출고·노임은 「과거 집행」으로, 이후는 접수 건에서 입력한 비용으로 집계합니다.</p>
     </div>
     ${jandiSetHtml()}
+    ${testSetHtml()}
     <div class="dsec"><h4>백업 · 저장공간</h4>
       <p class="cap" id="sStor">사진 저장공간 확인 중…</p>
       <button class="btn btn-line sm" onclick="exportAll()" style="margin-top:10px">전체 데이터 엑셀로 내려받기</button>
@@ -4877,6 +4895,36 @@ function holdFix(it,to,repay){
   if(repay) return {p: same?{payHold:null}:{payHold:null, prevPays:[...(it.prevPays||[]),h]}, m: same?'':` · 해제 전 지급분 ${won(h.amt||0)}원은 이전 지급 기록으로 보관`};
   if(same) return {p:{paid:true, paidAt:h.paidAt||null, draftNo:h.draftNo||'', payHold:null}, m:` · 비용 변경 없음 → 지급 완료 상태 복원`};
   return {p:{payHold:null, prevPays:[...(it.prevPays||[]),h]}, m:` · 지급액 변경(${won(h.amt||0)}→${won(ourPay(it))}원) → 해제 전 지급분은 이전 지급 기록으로 보관, 재지급 필요`};
+}
+
+/* ── 시험 모드 설정 · 시험 데이터 삭제 (2026-12-14) ── */
+function testData(){
+  const TS=testSiteNames();
+  const sites=Object.values(RAW.sites||{}).filter(s=>s&&s.test&&s.name).map(s=>s.name);
+  const cases=Object.entries(RAW.cases||{}).filter(([id,c])=>isTestId(id)||TS.has(c.site)).map(([id,c])=>({id, site:c.site, st:c.st}));
+  const mgrs=(DIR.mgrs||[]).filter(x=>x.test), cons=(DIR.cons||[]).filter(x=>x.test);
+  return {sites, cases, mgrs, cons};
+}
+function testSetHtml(){
+  const T=testData(), on=TEST_MODE();
+  return `<div class="dsec"><h4>시험 모드 <span class="cap" style="font-weight:400">발표 영상 촬영용 · 이 브라우저에서만 적용</span></h4>
+    <label class="chk" style="display:flex;gap:8px;align-items:center;margin:4px 0 8px"><input type="checkbox" ${on?'checked':''} onchange="setTestMode(this.checked);openSettings('base')"> 시험 현장·시험 접수를 화면에 함께 보기</label>
+    <p class="cap">시험 현장 ${T.sites.length}곳(${esc(T.sites.join(', ')||'없음')}) · 시험 접수 ${T.cases.length}건${T.cases.length?` (${esc(T.cases.map(c=>c.id).join(', '))})`:''}</p>
+    <p class="cap" style="margin-top:6px">꺼져 있으면 시험 현장과 그 접수(HA-0000-…)는 모든 화면·건수·하자율·비용·리포트·현장 수에서 빠집니다. 켜면 이 브라우저 화면에서만 실제 데이터와 함께 보이고, 다른 사람 화면·잔디 알림·기한 알림에는 들어가지 않습니다.</p>
+    ${T.cases.length||T.sites.length?`<button type="button" class="btn btn-line sm" style="margin-top:10px;color:var(--red)" onclick="testPurge()">시험 데이터 모두 삭제</button>`:''}
+  </div>`;
+}
+async function testPurge(){
+  const T=testData();
+  if(!confirm(`시험 데이터를 모두 지웁니다. 되돌릴 수 없습니다.\n\n현장 ${T.sites.length}곳: ${T.sites.join(', ')}\n접수 ${T.cases.length}건: ${T.cases.map(c=>c.id).join(', ')||'없음'}\n가상 소장·시공사 ${T.mgrs.length+T.cons.length}건\n\n(드라이브에 올린 사진 파일은 남습니다)`)) return;
+  try{
+    const bt=DB.batch();
+    T.cases.forEach(c=>bt.delete(DB.collection('cases').doc(c.id)));
+    T.sites.forEach(n=>bt.delete(DB.collection('sites').doc(sid(n))));
+    if(T.mgrs.length||T.cons.length) bt.set(DB.collection('config').doc('dirLocal'),{mgrs:(DIR.mgrs||[]).filter(x=>!x.test), cons:(DIR.cons||[]).filter(x=>!x.test)},{merge:true});
+    await bt.commit();
+  }catch(e){ toast('삭제 실패 · '+(e.code||e.message)); return; }
+  toast(`시험 데이터 삭제 — 현장 ${T.sites.length}곳 · 접수 ${T.cases.length}건`); openSettings('base');
 }
 
 /* ── 잔디 알림 (2026-10-31) ──
