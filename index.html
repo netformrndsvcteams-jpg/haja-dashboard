@@ -774,7 +774,7 @@ a.card.clk:hover{border-color:var(--sky-20)}
       <thead><tr>
         <th style="width:128px">접수번호</th><th>현장</th><th style="width:76px">접수자</th>
         <th style="width:130px">처리소장</th><th style="width:96px">부위</th><th style="width:170px">현상</th>
-        <th style="width:150px">상태</th><th style="width:250px">비용부담</th><th style="width:84px">경과일</th>
+        <th style="width:150px">상태</th><th style="width:206px">비용부담</th><th style="width:128px">경과일</th>
       </tr></thead>
       <tbody id="rows"></tbody>
     </table></div>
@@ -952,7 +952,7 @@ function renderRows(list){
       <td>${esc(phTx(it))}${it.dmg&&it.dmg.length?`<span class="tg tg-dmg">2차 피해${it.dmg.length>1?' '+it.dmg.length:''}</span>`:''}</td>
       <td><span class="stg s${it.st}"><i>${EI('st'+it.st)}</i>${STAGES[it.st]}</span>${p6Tag(it)}</td>
       <td>${burdenChip(it)}</td>
-      <td>${ddText(it)}${dlyTag(it)}</td>
+      <td style="white-space:nowrap">${ddText(it)}${dlyTag(it)}</td>
     </tr>`; }).join('');
 }
 
